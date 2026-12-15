@@ -5,9 +5,13 @@
     "@Nathanc87"
   ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "http",
+    "frontend",
+    "panel_custom"
+  ],
   "documentation": "https://github.com/Nathanc87/HA_VehicleManager",
   "iot_class": "local_polling",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

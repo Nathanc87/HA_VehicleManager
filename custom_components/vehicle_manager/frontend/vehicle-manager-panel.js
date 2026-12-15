@@ -281,18 +281,27 @@ class VehicleManagerPanel extends HTMLElement {
     event.preventDefault();
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form).entries());
-    await this._action("add_maintenance", {
+    const payload = {
       vehicle_id: this._vehicleId, item: data.item.trim(),
       date: data.date, odometer: Number(data.odometer),
       cost: Number(data.cost || 0), notes: data.notes || "",
-    }, form);
+      schedule_id: data.schedule_id || null,
+    };
+    if (this._editingMaintenanceId) {
+      payload.record_id = this._editingMaintenanceId;
+      this._editingMaintenanceId = "";
+      await this._action("update_maintenance", payload, form);
+    } else {
+      await this._action("add_maintenance", payload, form);
+    }
   }
 
   async _submitSchedule(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form).entries());
-    const payload = { vehicle_id: this._vehicleId, item: data.item.trim() };\n    if (this._editingScheduleId) payload.schedule_id = this._editingScheduleId;
+    const payload = { vehicle_id: this._vehicleId, item: data.item.trim() };
+    if (this._editingScheduleId) payload.schedule_id = this._editingScheduleId;
     if (data.interval_km) payload.interval_km = Number(data.interval_km);
     if (data.interval_days) payload.interval_days = Number(data.interval_days);
     if (!payload.interval_km && !payload.interval_days) {

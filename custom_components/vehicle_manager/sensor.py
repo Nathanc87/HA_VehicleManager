@@ -110,7 +110,11 @@ def _calculate_maintenance(schedules: list[dict], entries: list[dict], odometer:
         item = schedule["item"]
         completed = [
             row for row in entries
-            if row.get("item", "").casefold() == item.casefold()
+            if (
+                row.get("schedule_id") == schedule.get("id")
+                if row.get("schedule_id")
+                else row.get("item", "").casefold() == item.casefold()
+            )
         ]
         last = max(completed, key=lambda row: (row.get("date", ""), row.get("odometer", 0)), default=None)
         interval_km = schedule.get("interval_km")

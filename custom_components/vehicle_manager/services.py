@@ -1,9 +1,9 @@
-"""Services for recording vehicle data."""
+"""Services for recording and editing vehicle data."""
 
 from __future__ import annotations
 
-from datetime import date
 import logging
+from uuid import uuid4
 
 import voluptuous as vol
 
@@ -15,13 +15,12 @@ from .const import DOMAIN
 from .storage import default_data, get_store
 
 _LOGGER = logging.getLogger(__name__)
-
 ATTR_VEHICLE_ID = "vehicle_id"
 DATE_SCHEMA = vol.All(str, vol.Length(min=10, max=10))
 
 
 async def async_setup_services(hass: HomeAssistant) -> None:
-    """Register Vehicle Manager data-entry services."""
+    """Register Vehicle Manager data services."""
     if hass.services.has_service(DOMAIN, "add_fuel"):
         return
 
@@ -31,6 +30,9 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         if entry is None or entry.domain != DOMAIN:
             raise HomeAssistantError(f"Unknown Vehicle Manager vehicle: {entry_id}")
         data = hass.data[DOMAIN].setdefault(entry_id, default_data())
+        data.setdefault("fuel_entries", [])
+        data.setdefault("maintenance_entries", [])
+        data.setdefault("maintenance_schedules", [])
         return entry, data
 
     async def save(entry_id: str, data: dict) -> None:
@@ -39,9 +41,16 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         if coordinator:
             await coordinator.async_request_refresh()
 
+    def find_record(rows: list, record_id: str, label: str) -> dict:
+        row = next((item for item in rows if item.get("id") == record_id), None)
+        if row is None:
+            raise HomeAssistantError(f"{label} not found.")
+        return row
+
     async def add_fuel(call: ServiceCall) -> None:
         entry, data = await get_vehicle(call)
         item = {
+            "id": str(uuid4()),
             "date": call.data.get("date", dt_util.now().date().isoformat()),
             "odometer": float(call.data["odometer"]),
             "litres": float(call.data["litres"]),
@@ -52,14 +61,18 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         data["fuel_entries"].append(item)
         data["fuel_entries"].sort(key=lambda row: (row["date"], row["odometer"]))
         await save(entry.entry_id, data)
-        _LOGGER.info("Recorded fuel entry for %s", entry.title)
 
     async def add_maintenance(call: ServiceCall) -> None:
         entry, data = await get_vehicle(call)
+        schedule_id = call.data.get("schedule_id")
+        if schedule_id:
+            find_record(data["maintenance_schedules"], schedule_id, "Maintenance schedule")
         item = {
+            "id": str(uuid4()),
+            "schedule_id": schedule_id,
             "date": call.data.get("date", dt_util.now().date().isoformat()),
             "odometer": float(call.data["odometer"]),
-            "item": call.data["item"],
+            "item": call.data["item"].strip(),
             "cost": float(call.data.get("cost", 0)),
             "notes": call.data.get("notes", ""),
         }
@@ -70,57 +83,77 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def set_schedule(call: ServiceCall) -> None:
         entry, data = await get_vehicle(call)
-        name = call.data["item"]
-        schedule = next((row for row in data["maintenance_schedules"] if row["item"].casefold() == name.casefold()), None)
+        name = call.data["item"].strip()
+        schedule_id = call.data.get("schedule_id")
+        if schedule_id:
+            schedule = find_record(data["maintenance_schedules"], schedule_id, "Maintenance schedule")
+        else:
+            schedule = next((row for row in data["maintenance_schedules"] if row["item"].casefold() == name.casefold()), None)
         if schedule is None:
-            schedule = {"item": name}
+            schedule = {"id": str(uuid4())}
             data["maintenance_schedules"].append(schedule)
+        schedule["id"] = schedule.get("id") or str(uuid4())
+        schedule["item"] = name
         schedule["interval_km"] = call.data.get("interval_km")
         schedule["interval_days"] = call.data.get("interval_days")
         await save(entry.entry_id, data)
-        _LOGGER.info("Updated maintenance schedule for %s: %s", entry.title, name)
+        _LOGGER.info("Saved maintenance schedule for %s: %s", entry.title, name)
+
+    async def update_maintenance(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        row = find_record(data["maintenance_entries"], call.data["record_id"], "Maintenance record")
+        schedule_id = call.data.get("schedule_id")
+        if schedule_id:
+            find_record(data["maintenance_schedules"], schedule_id, "Maintenance schedule")
+        row.update({
+            "item": call.data["item"].strip(),
+            "date": call.data["date"],
+            "odometer": float(call.data["odometer"]),
+            "cost": float(call.data.get("cost", 0)),
+            "notes": call.data.get("notes", ""),
+            "schedule_id": schedule_id,
+        })
+        data["maintenance_entries"].sort(key=lambda item: (item["date"], item["odometer"]))
+        await save(entry.entry_id, data)
+
+    async def update_schedule(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        row = find_record(data["maintenance_schedules"], call.data["schedule_id"], "Maintenance schedule")
+        row.update({
+            "item": call.data["item"].strip(),
+            "interval_km": call.data.get("interval_km"),
+            "interval_days": call.data.get("interval_days"),
+        })
+        await save(entry.entry_id, data)
 
     common = {vol.Required(ATTR_VEHICLE_ID): str}
-    hass.services.async_register(
-        DOMAIN, "add_fuel", add_fuel,
-        schema=vol.Schema({
-            **common,
-            vol.Required("odometer"): vol.Coerce(float),
-            vol.Required("litres"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
-            vol.Required("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
-            vol.Optional("date"): DATE_SCHEMA,
-            vol.Optional("station", default=""): str,
-            vol.Optional("full_tank", default=True): bool,
-        }),
-    )
-    hass.services.async_register(
-        DOMAIN, "add_maintenance", add_maintenance,
-        schema=vol.Schema({
-            **common,
-            vol.Required("item"): vol.All(str, vol.Length(min=1)),
-            vol.Required("odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
-            vol.Optional("date"): DATE_SCHEMA,
-            vol.Optional("cost", default=0): vol.All(vol.Coerce(float), vol.Range(min=0)),
-            vol.Optional("notes", default=""): str,
-        }),
-    )
-    hass.services.async_register(
-        DOMAIN, "set_maintenance_schedule", set_schedule,
-        schema=vol.Schema({
-            **common,
-            vol.Required("item"): vol.All(str, vol.Length(min=1)),
-            vol.Optional("interval_km"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
-            vol.Optional("interval_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
-        }),
-    )
-
-
-async def async_unload_services(hass: HomeAssistant, unloading_entry_id: str) -> None:
-    """Remove services when the final vehicle is removed."""
-    remaining = [
-        entry for entry in hass.config_entries.async_entries(DOMAIN)
-        if entry.entry_id != unloading_entry_id
-    ]
-    if not remaining:
-        for service in ("add_fuel", "add_maintenance", "set_maintenance_schedule"):
-            hass.services.async_remove(DOMAIN, service)
+    hass.services.async_register(DOMAIN, "add_fuel", add_fuel, schema=vol.Schema({
+        **common, vol.Required("odometer"): vol.Coerce(float),
+        vol.Required("litres"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
+        vol.Required("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("date"): DATE_SCHEMA, vol.Optional("station", default=""): str,
+        vol.Optional("full_tank", default=True): bool,
+    }))
+    hass.services.async_register(DOMAIN, "add_maintenance", add_maintenance, schema=vol.Schema({
+        **common, vol.Required("item"): vol.All(str, vol.Length(min=1)),
+        vol.Required("odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("date"): DATE_SCHEMA, vol.Optional("cost", default=0): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("notes", default=""): str, vol.Optional("schedule_id"): vol.Any(None, str),
+    }))
+    hass.services.async_register(DOMAIN, "set_maintenance_schedule", set_schedule, schema=vol.Schema({
+        **common, vol.Required("item"): vol.All(str, vol.Length(min=1)),
+        vol.Optional("interval_km"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+        vol.Optional("interval_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+        vol.Optional("schedule_id"): vol.Any(None, str),
+    }))
+    hass.services.async_register(DOMAIN, "update_maintenance", update_maintenance, schema=vol.Schema({
+        **common, vol.Required("record_id"): str, vol.Required("item"): vol.All(str, vol.Length(min=1)),
+        vol.Required("date"): DATE_SCHEMA, vol.Required("odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("cost", default=0): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("notes", default=""): str, vol.Optional("schedule_id"): vol.Any(None, str),
+    }))
+    hass.services.async_register(DOMAIN, "update_maintenance_schedule", update_schedule, schema=vol.Schema({
+        **common, vol.Required("schedule_id"): str, vol.Required("item"): vol.All(str, vol.Length(min=1)),
+        vol.Optional("interval_km"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+        vol.Optional("interval_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+    }))

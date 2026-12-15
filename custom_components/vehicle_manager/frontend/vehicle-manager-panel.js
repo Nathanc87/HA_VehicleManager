@@ -1,0 +1,309 @@
+/* Vehicle Manager Home Assistant panel. */
+
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[char]));
+
+const today = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+
+class VehicleManagerPanel extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._vehicles = [];
+    this._vehicleId = "";
+    this._tab = "overview";
+    this._loading = false;
+    this._error = "";
+    this._loaded = false;
+    this.attachShadow({ mode: "open" });
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._loaded && !this._loading) this._load();
+  }
+
+  async _load() {
+    if (!this._hass) return;
+    this._loading = true;
+    this._render();
+    try {
+      const result = await this._hass.callWS({ type: "vehicle_manager/get_data" });
+      this._vehicles = result.vehicles || [];
+      if (!this._vehicleId || !this._vehicles.some(v => v.vehicle_id === this._vehicleId)) {
+        this._vehicleId = this._vehicles[0]?.vehicle_id || "";
+      }
+      this._error = "";
+      this._loaded = true;
+    } catch (err) {
+      this._error = err.message || "Unable to load Vehicle Manager data.";
+    } finally {
+      this._loading = false;
+      this._render();
+    }
+  }
+
+  get _vehicle() {
+    return this._vehicles.find(v => v.vehicle_id === this._vehicleId) || null;
+  }
+
+  _money(value) {
+    return new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" }).format(Number(value || 0));
+  }
+
+  _date(value) {
+    if (!value) return "—";
+    const parsed = new Date(value + "T00:00:00");
+    return Number.isNaN(parsed.getTime()) ? esc(value) : parsed.toLocaleDateString("en-AU");
+  }
+
+  _render() {
+    if (!this.shadowRoot) return;
+    const vehicle = this._vehicle;
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display:block; color:var(--primary-text-color); }
+        * { box-sizing:border-box; }
+        .page { max-width:1180px; margin:0 auto; padding:24px; }
+        header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:22px; }
+        h1 { font-size:26px; font-weight:500; margin:0; }
+        h2 { font-size:19px; font-weight:500; margin:0 0 16px; }
+        h3 { font-size:16px; font-weight:500; margin:0 0 8px; }
+        .muted { color:var(--secondary-text-color); }
+        select, input, textarea { width:100%; min-height:42px; border:1px solid var(--divider-color); border-radius:8px; padding:9px 11px; color:var(--primary-text-color); background:var(--card-background-color); font:inherit; }
+        textarea { min-height:76px; resize:vertical; }
+        label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--secondary-text-color); }
+        button { border:0; border-radius:8px; padding:10px 16px; min-height:40px; background:var(--primary-color); color:var(--text-primary-color, white); font:inherit; cursor:pointer; }
+        button.secondary { background:var(--secondary-background-color); color:var(--primary-text-color); }
+        button:disabled { opacity:.55; cursor:default; }
+        .tabs { display:flex; gap:8px; border-bottom:1px solid var(--divider-color); margin-bottom:20px; overflow:auto; }
+        .tabs button { background:transparent; color:var(--secondary-text-color); border-radius:8px 8px 0 0; border-bottom:3px solid transparent; white-space:nowrap; }
+        .tabs button.active { color:var(--primary-color); border-bottom-color:var(--primary-color); }
+        .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:22px; }
+        .card, .section { background:var(--card-background-color); border:1px solid var(--divider-color); border-radius:12px; padding:18px; }
+        .metric { font-size:25px; font-weight:600; margin-top:8px; overflow-wrap:anywhere; }
+        .metric-label { color:var(--secondary-text-color); font-size:13px; }
+        .columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
+        form { display:grid; grid-template-columns:1fr 1fr; gap:13px; }
+        form .wide { grid-column:1/-1; }
+        .check { display:flex; align-items:center; flex-direction:row; gap:9px; padding-top:22px; }
+        .check input { width:18px; min-height:18px; }
+        .form-actions { grid-column:1/-1; display:flex; justify-content:flex-end; }
+        .table-wrap { overflow-x:auto; }
+        table { width:100%; border-collapse:collapse; font-size:13px; }
+        th, td { padding:11px 8px; border-bottom:1px solid var(--divider-color); text-align:left; white-space:nowrap; }
+        th { color:var(--secondary-text-color); font-weight:500; }
+        .empty { padding:20px 8px; color:var(--secondary-text-color); text-align:center; }
+        .notice { padding:13px 15px; border-radius:8px; background:var(--secondary-background-color); margin:12px 0; }
+        .error { color:var(--error-color); }
+        .status { font-size:13px; color:var(--secondary-text-color); }
+        @media(max-width:800px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .columns { grid-template-columns:1fr; } .page { padding:16px; } }
+        @media(max-width:480px) { form { grid-template-columns:1fr; } form .wide,.form-actions { grid-column:1; } }
+      </style>
+      <div class="page">
+        <header>
+          <div><h1>Vehicle Manager</h1><div class="muted">Fuel, maintenance and running costs</div></div>
+          <div style="min-width:220px;max-width:320px;flex:1">
+            <label>Vehicle
+              <select id="vehicle">
+                ${this._vehicles.map(v => `<option value="${esc(v.vehicle_id)}" ${v.vehicle_id === this._vehicleId ? "selected" : ""}>${esc(v.name)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+        </header>
+        ${this._error ? `<div class="notice error">${esc(this._error)}</div>` : ""}
+        ${this._loading ? '<div class="notice">Loading vehicle records…</div>' : ""}
+        ${!this._vehicles.length && this._loaded ? '<div class="section"><h2>No vehicles configured</h2><p class="muted">Add a vehicle through Settings → Devices & services → Add integration → Vehicle Manager.</p></div>' : ""}
+        ${vehicle ? this._content(vehicle) : ""}
+      </div>
+    `;
+    this.shadowRoot.querySelector("#vehicle")?.addEventListener("change", (event) => {
+      this._vehicleId = event.target.value;
+      this._render();
+    });
+    this.shadowRoot.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
+      this._tab = button.dataset.tab;
+      this._render();
+    }));
+    this.shadowRoot.querySelector("#fuel-form")?.addEventListener("submit", event => this._submitFuel(event));
+    this.shadowRoot.querySelector("#maintenance-form")?.addEventListener("submit", event => this._submitMaintenance(event));
+    this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
+  }
+
+  _content(v) {
+    const tabs = `
+      <nav class="tabs">
+        <button data-tab="overview" class="${this._tab === "overview" ? "active" : ""}">Overview</button>
+        <button data-tab="fuel" class="${this._tab === "fuel" ? "active" : ""}">Fuel</button>
+        <button data-tab="maintenance" class="${this._tab === "maintenance" ? "active" : ""}">Maintenance</button>
+      </nav>`;
+    if (this._tab === "fuel") return tabs + this._fuel(v);
+    if (this._tab === "maintenance") return tabs + this._maintenance(v);
+    const fuelSpend = v.fuel_entries.reduce((sum, row) => sum + Number(row.cost || 0), 0);
+    const economy = this._economy(v.fuel_entries);
+    const schedules = v.maintenance_schedules || [];
+    return tabs + `
+      <div class="grid">
+        <div class="card"><div class="metric-label">Odometer</div><div class="metric">${v.odometer == null ? "Unavailable" : Math.round(v.odometer).toLocaleString("en-AU") + " km"}</div><div class="status">${esc(v.odometer_entity || "No source selected")}</div></div>
+        <div class="card"><div class="metric-label">Average fuel economy</div><div class="metric">${economy == null ? "—" : economy.toFixed(1) + " L/100 km"}</div><div class="status">Full-to-full calculation</div></div>
+        <div class="card"><div class="metric-label">Recorded fuel spend</div><div class="metric">${this._money(fuelSpend)}</div><div class="status">${v.fuel_entries.length} fill-ups</div></div>
+        <div class="card"><div class="metric-label">Maintenance schedules</div><div class="metric">${schedules.length}</div><div class="status">${v.maintenance_entries.length} completed records</div></div>
+      </div>
+      <div class="columns">
+        <section class="section"><h2>Maintenance schedule</h2>${this._scheduleTable(v)}</section>
+        <section class="section"><h2>Recent fuel fills</h2>${this._fuelTable(v, 5)}</section>
+      </div>`;
+  }
+
+  _economy(entries) {
+    const sorted = [...entries].sort((a,b) => a.odometer - b.odometer);
+    const full = sorted.map((row,i) => row.full_tank ? i : -1).filter(i => i >= 0);
+    let litres = 0, distance = 0;
+    for (let i=1;i<full.length;i++) {
+      const a=full[i-1], b=full[i];
+      const km=Number(sorted[b].odometer)-Number(sorted[a].odometer);
+      if(km>0) {
+        distance += km;
+        litres += sorted.slice(a+1,b+1).reduce((sum,row)=>sum+Number(row.litres||0),0);
+      }
+    }
+    return distance > 0 ? litres / distance * 100 : null;
+  }
+
+  _fuel(v) {
+    return `
+      <div class="columns">
+        <section class="section">
+          <h2>Record fuel fill</h2>
+          <form id="fuel-form">
+            <label>Date<input name="date" type="date" value="${today()}" required></label>
+            <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${v.odometer ?? ""}" required></label>
+            <label>Litres<input name="litres" type="number" min="0.01" step="0.01" required></label>
+            <label>Total paid (AUD)<input name="cost" type="number" min="0" step="0.01" required></label>
+            <label class="wide">Fuel station<input name="station" type="text" placeholder="Optional"></label>
+            <label class="check wide"><input name="full_tank" type="checkbox" checked> Filled tank completely</label>
+            <div class="form-actions"><button type="submit">Save fuel entry</button></div>
+          </form>
+        </section>
+        <section class="section"><h2>Fuel summary</h2>
+          <div class="grid" style="grid-template-columns:1fr 1fr">
+            <div><div class="metric-label">Average economy</div><div class="metric">${this._economy(v.fuel_entries) == null ? "—" : this._economy(v.fuel_entries).toFixed(1) + " L/100 km"}</div></div>
+            <div><div class="metric-label">Total spend</div><div class="metric">${this._money(v.fuel_entries.reduce((s,r)=>s+Number(r.cost||0),0))}</div></div>
+          </div>
+          <p class="muted">For accurate full-to-full economy, record every fill and only tick the full-tank box when the tank is genuinely full. Partial fills are included between full-tank readings.</p>
+        </section>
+      </div>
+      <section class="section" style="margin-top:16px"><h2>Fuel history</h2>${this._fuelTable(v)}</section>`;
+  }
+
+  _maintenance(v) {
+    return `
+      <div class="columns">
+        <section class="section">
+          <h2>Record completed maintenance</h2>
+          <form id="maintenance-form">
+            <label class="wide">Work performed<input name="item" type="text" placeholder="e.g. Engine oil and filter" required></label>
+            <label>Date<input name="date" type="date" value="${today()}" required></label>
+            <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${v.odometer ?? ""}" required></label>
+            <label>Cost (AUD)<input name="cost" type="number" min="0" step="0.01" value="0"></label>
+            <label class="wide">Notes<textarea name="notes" placeholder="Parts, workshop, details…"></textarea></label>
+            <div class="form-actions"><button type="submit">Save maintenance record</button></div>
+          </form>
+        </section>
+        <section class="section">
+          <h2>Set maintenance schedule</h2>
+          <form id="schedule-form">
+            <label class="wide">Maintenance item<input name="item" type="text" placeholder="Use the same name as the completed record" required></label>
+            <label>Interval (km)<input name="interval_km" type="number" min="1" step="1" placeholder="e.g. 15000"></label>
+            <label>Interval (days)<input name="interval_days" type="number" min="1" step="1" placeholder="e.g. 365"></label>
+            <div class="form-actions"><button type="submit">Save schedule</button></div>
+          </form>
+          <p class="muted">Set one interval or both. When both are set, the earlier due point applies. Record a completed service with the matching item name to start its due calculation.</p>
+        </section>
+      </div>
+      <section class="section" style="margin-top:16px"><h2>Maintenance schedules</h2>${this._scheduleTable(v)}</section>
+      <section class="section" style="margin-top:16px"><h2>Service history</h2>${this._maintenanceTable(v)}</section>`;
+  }
+
+  _fuelTable(v, limit = null) {
+    const rows = [...v.fuel_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"") || b.odometer-a.odometer);
+    const shown = limit ? rows.slice(0,limit) : rows;
+    if (!shown.length) return '<div class="empty">No fuel entries recorded yet.</div>';
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Cost</th><th>Station</th><th>Full tank</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${this._money(r.cost)}</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+
+  _scheduleTable(v) {
+    if (!v.maintenance_schedules.length) return '<div class="empty">No maintenance schedules configured.</div>';
+    const history = v.maintenance_entries || [];
+    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Last done</th><th>Last odometer</th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
+      const last=history.filter(r=>r.item.toLowerCase()===s.item.toLowerCase()).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer)[0];
+      const interval=[s.interval_km ? Number(s.interval_km).toLocaleString("en-AU")+" km" : "",s.interval_days ? s.interval_days+" days" : ""].filter(Boolean).join(" / ") || "—";
+      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${last ? this._date(last.date) : "Not recorded"}</td><td>${last ? Number(last.odometer).toLocaleString("en-AU")+" km" : "—"}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  }
+
+  _maintenanceTable(v) {
+    const rows=[...v.maintenance_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer);
+    if(!rows.length) return '<div class="empty">No completed maintenance recorded yet.</div>';
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Notes</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(r.notes || "—")}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+
+  async _submitFuel(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const payload = {
+      vehicle_id: this._vehicleId, date: data.date,
+      odometer: Number(data.odometer), litres: Number(data.litres),
+      cost: Number(data.cost), station: data.station || "",
+      full_tank: form.elements.full_tank.checked,
+    };
+    await this._action("add_fuel", payload, form);
+  }
+
+  async _submitMaintenance(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form).entries());
+    await this._action("add_maintenance", {
+      vehicle_id: this._vehicleId, item: data.item.trim(),
+      date: data.date, odometer: Number(data.odometer),
+      cost: Number(data.cost || 0), notes: data.notes || "",
+    }, form);
+  }
+
+  async _submitSchedule(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const payload = { vehicle_id: this._vehicleId, item: data.item.trim() };
+    if (data.interval_km) payload.interval_km = Number(data.interval_km);
+    if (data.interval_days) payload.interval_days = Number(data.interval_days);
+    if (!payload.interval_km && !payload.interval_days) {
+      this._error = "Enter a kilometre interval, a day interval, or both.";
+      this._render();
+      return;
+    }
+    await this._action("set_maintenance_schedule", payload, form);
+  }
+
+  async _action(service, payload, form) {
+    try {
+      await this._hass.callService("vehicle_manager", service, payload);
+      form.reset();
+      this._error = "";
+      await this._load();
+    } catch (err) {
+      this._error = err.message || "Unable to save the record.";
+      this._render();
+    }
+  }
+}
+
+if (!customElements.get("vehicle-manager-panel")) {
+  customElements.define("vehicle-manager-panel", VehicleManagerPanel);
+}

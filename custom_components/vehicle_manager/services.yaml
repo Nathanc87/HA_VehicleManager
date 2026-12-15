@@ -47,7 +47,7 @@ add_fuel:
         boolean:
 add_maintenance:
   name: Add maintenance record
-  description: Record completed maintenance or repairs.
+  description: Record completed maintenance and optionally link it to a recurring schedule.
   fields:
     vehicle_id:
       name: Vehicle
@@ -56,8 +56,12 @@ add_maintenance:
         config_entry:
           integration: vehicle_manager
     item:
-      name: Maintenance item
+      name: Work performed
       required: true
+      selector:
+        text:
+    schedule_id:
+      name: Linked maintenance schedule
       selector:
         text:
     odometer:
@@ -86,7 +90,7 @@ add_maintenance:
           multiline: true
 set_maintenance_schedule:
   name: Set maintenance schedule
-  description: Configure a recurring maintenance interval. Set kilometres, days, or both.
+  description: Create or update a recurring maintenance interval.
   fields:
     vehicle_id:
       name: Vehicle
@@ -112,3 +116,87 @@ set_maintenance_schedule:
         number:
           min: 1
           mode: box
+          unit_of_measurement: days
+update_maintenance:
+  name: Update maintenance record
+  description: Edit an existing completed maintenance record.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    record_id:
+      name: Record ID
+      required: true
+      selector:
+        text:
+    item:
+      name: Work performed
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
+    odometer:
+      name: Odometer
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: km
+    cost:
+      name: Cost
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: AUD
+    notes:
+      name: Notes
+      selector:
+        text:
+          multiline: true
+    schedule_id:
+      name: Linked maintenance schedule ID
+      selector:
+        text:
+update_maintenance_schedule:
+  name: Update maintenance schedule
+  description: Edit an existing maintenance interval.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    schedule_id:
+      name: Schedule ID
+      required: true
+      selector:
+        text:
+    item:
+      name: Maintenance item
+      required: true
+      selector:
+        text:
+    interval_km:
+      name: Interval in kilometres
+      selector:
+        number:
+          min: 1
+          mode: box
+          unit_of_measurement: km
+    interval_days:
+      name: Interval in days
+      selector:
+        number:
+          min: 1
+          mode: box
+          unit_of_measurement: days

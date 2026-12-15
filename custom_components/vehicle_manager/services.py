@@ -115,8 +115,12 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     )
 
 
-async def async_unload_services(hass: HomeAssistant) -> None:
+async def async_unload_services(hass: HomeAssistant, unloading_entry_id: str) -> None:
     """Remove services when the final vehicle is removed."""
-    if not any(entry.domain == DOMAIN for entry in hass.config_entries.async_entries()):
+    remaining = [
+        entry for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.entry_id != unloading_entry_id
+    ]
+    if not remaining:
         for service in ("add_fuel", "add_maintenance", "set_maintenance_schedule"):
             hass.services.async_remove(DOMAIN, service)

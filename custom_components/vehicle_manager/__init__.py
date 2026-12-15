@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN, PLATFORMS
-from .services import async_setup_services, async_unload_services
+from .services import async_setup_services
 from .storage import default_data, get_store
 from .websocket import async_setup as async_setup_websocket
 
@@ -61,5 +61,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unloaded:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         hass.data[DOMAIN].pop(f"{entry.entry_id}_coordinator", None)
-        await async_unload_services(hass, entry.entry_id)
     return unloaded

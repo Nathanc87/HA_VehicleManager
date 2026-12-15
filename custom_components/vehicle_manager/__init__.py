@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from homeassistant.components import frontend, panel_custom
+from homeassistant.components import panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -62,11 +62,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         hass.data[DOMAIN].pop(f"{entry.entry_id}_coordinator", None)
         await async_unload_services(hass, entry.entry_id)
-        remaining = [
-            item for item in hass.config_entries.async_entries(DOMAIN)
-            if item.entry_id != entry.entry_id
-        ]
-        if not remaining and hass.data[DOMAIN].get("panel_registered"):
-            frontend.async_remove_panel(hass, DOMAIN)
-            hass.data[DOMAIN].pop("panel_registered", None)
     return unloaded

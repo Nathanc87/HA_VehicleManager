@@ -1,7 +1,7 @@
-"""Sensor platform for Vehicle Manager."""
+"""Sensors for Vehicle Manager."""
 
+from datetime import date, timedelta
 import logging
-from datetime import timedelta
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -9,11 +9,17 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
-from .const import CONF_ODOMETER_ENTITY, CONF_VEHICLE_NAME, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import (
+    CONF_ODOMETER_ENTITY,
+    CONF_VEHICLE_NAME,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,15 +33,36 @@ async def async_setup_entry(
     source_entity = entry.data[CONF_ODOMETER_ENTITY]
 
     async def async_update_data():
-        """Read the source odometer entity."""
+        """Read odometer and calculate vehicle statistics."""
         state = hass.states.get(source_entity)
-        if state is None or state.state in ("unknown", "unavailable"):
-            return None
-        try:
-            return float(state.state)
-        except (TypeError, ValueError):
-            _LOGGER.warning("Odometer entity %s has a non-numeric state", source_entity)
-            return None
+        odometer = None
+        if state is not None and state.state not in ("unknown", "unavailable"):
+            try:
+                odometer = float(state.state)
+                unit = state.attributes.get("unit_of_measurement")
+                if unit in ("mi", "miles"):
+                    odometer *= 1.609344
+                elif unit in ("m", "metres", "meters"):
+                    odometer /= 1000
+            except (TypeError, ValueError):
+                _LOGGER.warning("Odometer entity %s has a non-numeric state", source_entity)
+
+        records = hass.data[DOMAIN].get(entry.entry_id, {})
+        fuel_entries = records.get("fuel_entries", [])
+        total_fuel_cost = sum(float(row.get("cost", 0)) for row in fuel_entries)
+        economy = _calculate_fuel_economy(fuel_entries)
+        maintenance = _calculate_maintenance(
+            records.get("maintenance_schedules", []),
+            records.get("maintenance_entries", []),
+            odometer,
+        )
+        return {
+            "odometer": odometer,
+            "fuel_economy": economy,
+            "fuel_cost": round(total_fuel_cost, 2),
+            "fuel_entries": len(fuel_entries),
+            "maintenance": maintenance,
+        }
 
     coordinator = DataUpdateCoordinator(
         hass,
@@ -44,26 +71,92 @@ async def async_setup_entry(
         update_method=async_update_data,
         update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
     )
+    hass.data[DOMAIN][f"{entry.entry_id}_coordinator"] = coordinator
     await coordinator.async_config_entry_first_refresh()
 
-    async_add_entities([VehicleOdometerSensor(coordinator, entry)])
+    async_add_entities([
+        VehicleOdometerSensor(coordinator, entry),
+        FuelEconomySensor(coordinator, entry),
+        FuelCostSensor(coordinator, entry),
+        NextMaintenanceSensor(coordinator, entry),
+        MaintenanceDueDistanceSensor(coordinator, entry),
+    ])
 
 
-class VehicleOdometerSensor(CoordinatorEntity, SensorEntity):
-    """Expose the configured vehicle odometer as a Vehicle Manager sensor."""
+def _calculate_fuel_economy(entries: list[dict]) -> float | None:
+    """Calculate aggregate full-to-full fuel economy."""
+    ordered = sorted(entries, key=lambda row: (row.get("date", ""), row.get("odometer", 0)))
+    full_indexes = [index for index, row in enumerate(ordered) if row.get("full_tank", True)]
+    total_litres = 0.0
+    total_distance = 0.0
+    for previous, current in zip(full_indexes, full_indexes[1:]):
+        start = float(ordered[previous]["odometer"])
+        end = float(ordered[current]["odometer"])
+        distance = end - start
+        litres = sum(float(row.get("litres", 0)) for row in ordered[previous + 1 : current + 1])
+        if distance > 0:
+            total_distance += distance
+            total_litres += litres
+    if total_distance <= 0:
+        return None
+    return round(total_litres / total_distance * 100, 2)
+
+
+def _calculate_maintenance(schedules: list[dict], entries: list[dict], odometer: float | None) -> list[dict]:
+    """Calculate due values for configured maintenance schedules."""
+    result = []
+    today = date.today()
+    for schedule in schedules:
+        item = schedule["item"]
+        completed = [
+            row for row in entries
+            if row.get("item", "").casefold() == item.casefold()
+        ]
+        last = max(completed, key=lambda row: (row.get("date", ""), row.get("odometer", 0)), default=None)
+        interval_km = schedule.get("interval_km")
+        interval_days = schedule.get("interval_days")
+        due_km = None
+        remaining_km = None
+        due_date = None
+        remaining_days = None
+        if last and interval_km and odometer is not None:
+            due_km = float(last["odometer"]) + int(interval_km)
+            remaining_km = round(due_km - odometer, 1)
+        if last and interval_days:
+            try:
+                due_date = (date.fromisoformat(last["date"]) + timedelta(days=int(interval_days))).isoformat()
+                remaining_days = (date.fromisoformat(due_date) - today).days
+            except (KeyError, ValueError):
+                due_date = None
+        result.append({
+            "item": item,
+            "last_service_date": last.get("date") if last else None,
+            "last_service_odometer": last.get("odometer") if last else None,
+            "due_odometer": due_km,
+            "remaining_km": remaining_km,
+            "due_date": due_date,
+            "remaining_days": remaining_days,
+            "never_serviced": last is None,
+        })
+    result.sort(key=lambda row: (
+        0 if row["never_serviced"] else 1,
+        min(
+            value for value in (row["remaining_km"], row["remaining_days"])
+            if value is not None
+        ) if any(value is not None for value in (row["remaining_km"], row["remaining_days"])) else float("inf"),
+    ))
+    return result
+
+
+class VehicleBaseSensor(CoordinatorEntity, SensorEntity):
+    """Base class for vehicle sensors."""
 
     _attr_has_entity_name = True
-    _attr_device_class = SensorDeviceClass.DISTANCE
-    _attr_state_class = SensorStateClass.TOTAL_INCREASING
-    _attr_native_unit_of_measurement = "km"
-    _attr_icon = "mdi:counter"
 
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        """Initialize the odometer sensor."""
+    def __init__(self, coordinator, entry: ConfigEntry, key: str, name: str) -> None:
         super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_odometer"
-        self._attr_name = "Odometer"
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_name = name
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
             "name": entry.data[CONF_VEHICLE_NAME],
@@ -71,7 +164,90 @@ class VehicleOdometerSensor(CoordinatorEntity, SensorEntity):
             "model": "Tracked vehicle",
         }
 
+
+class VehicleOdometerSensor(VehicleBaseSensor):
+    """Expose the configured odometer reading."""
+
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
+    _attr_icon = "mdi:counter"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "odometer", "Odometer")
+
     @property
     def native_value(self):
-        """Return the current odometer reading."""
-        return self.coordinator.data
+        return self.coordinator.data["odometer"]
+
+
+class FuelEconomySensor(VehicleBaseSensor):
+    """Expose full-to-full fuel economy."""
+
+    _attr_native_unit_of_measurement = "L/100km"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:gas-station"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "fuel_economy", "Average fuel economy")
+
+    @property
+    def native_value(self):
+        return self.coordinator.data["fuel_economy"]
+
+    @property
+    def extra_state_attributes(self):
+        return {"fuel_entries": self.coordinator.data["fuel_entries"]}
+
+
+class FuelCostSensor(VehicleBaseSensor):
+    """Expose total recorded fuel spend."""
+
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = "AUD"
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_icon = "mdi:cash"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "fuel_cost", "Total fuel cost")
+
+    @property
+    def native_value(self):
+        return self.coordinator.data["fuel_cost"]
+
+
+class NextMaintenanceSensor(VehicleBaseSensor):
+    """Expose the next maintenance item due."""
+
+    _attr_icon = "mdi:wrench-clock"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "next_maintenance", "Next maintenance")
+
+    @property
+    def native_value(self):
+        items = self.coordinator.data["maintenance"]
+        return items[0]["item"] if items else "No schedules"
+
+    @property
+    def extra_state_attributes(self):
+        items = self.coordinator.data["maintenance"]
+        return {"schedules": items}
+
+
+class MaintenanceDueDistanceSensor(VehicleBaseSensor):
+    """Expose distance remaining until the next kilometre-based service."""
+
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
+    _attr_icon = "mdi:map-marker-distance"
+
+    def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "maintenance_due_distance", "Distance to next service")
+
+    @property
+    def native_value(self):
+        for item in self.coordinator.data["maintenance"]:
+            if item["remaining_km"] is not None:
+                return item["remaining_km"]
+        return None

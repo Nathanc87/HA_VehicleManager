@@ -1,5 +1,8 @@
 """Sensor platform for Vehicle Manager."""
 
+import logging
+from datetime import timedelta
+
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -11,6 +14,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
 from .const import CONF_ODOMETER_ENTITY, CONF_VEHICLE_NAME, DEFAULT_SCAN_INTERVAL, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
@@ -29,14 +34,15 @@ async def async_setup_entry(
         try:
             return float(state.state)
         except (TypeError, ValueError):
+            _LOGGER.warning("Odometer entity %s has a non-numeric state", source_entity)
             return None
 
     coordinator = DataUpdateCoordinator(
         hass,
-        logger=None,
+        logger=_LOGGER,
         name=f"{DOMAIN}_{entry.entry_id}",
         update_method=async_update_data,
-        update_interval=__import__("datetime").timedelta(seconds=DEFAULT_SCAN_INTERVAL),
+        update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
     )
     await coordinator.async_config_entry_first_refresh()
 
@@ -53,6 +59,7 @@ class VehicleOdometerSensor(CoordinatorEntity, SensorEntity):
     _attr_icon = "mdi:counter"
 
     def __init__(self, coordinator, entry: ConfigEntry) -> None:
+        """Initialize the odometer sensor."""
         super().__init__(coordinator)
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_odometer"

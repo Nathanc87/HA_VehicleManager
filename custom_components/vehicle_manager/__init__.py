@@ -1,6 +1,7 @@
 """Vehicle Manager integration."""
 
 from pathlib import Path
+from uuid import uuid4
 
 from homeassistant.components import panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -49,7 +50,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Load stored vehicle records and set up platforms."""
     hass.data.setdefault(DOMAIN, {})
     stored = await get_store(hass, entry.entry_id).async_load()
-    hass.data[DOMAIN][entry.entry_id] = stored or default_data()
+    data = stored or default_data()
+    data.setdefault("fuel_entries", [])
+    data.setdefault("maintenance_entries", [])
+    data.setdefault("maintenance_schedules", [])
+    changed = False
+    for row in data["fuel_entries"]:
+        if not row.get("id"):
+            row["id"] = str(uuid4())
+            changed = True
+    for row in data["maintenance_schedules"]:
+        if not row.get("id"):
+            row["id"] = str(uuid4())
+            changed = True
+    for row in data["maintenance_entries"]:
+        if not row.get("id"):
+            row["id"] = str(uuid4())
+            changed = True
+        if "schedule_id" not in row:
+            match = next((s for s in data["maintenance_schedules"] if s["item"].casefold() == row.get("item", "").casefold()), None)
+            row["schedule_id"] = match["id"] if match else None
+            changed = True
+    hass.data[DOMAIN][entry.entry_id] = data
+    if changed:
+        await get_store(hass, entry.entry_id).async_save(data)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass)
     return True

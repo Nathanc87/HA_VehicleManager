@@ -1,0 +1,114 @@
+add_fuel:
+  name: Add fuel entry
+  description: Record a fuel fill-up for a vehicle.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    odometer:
+      name: Odometer
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: km
+    litres:
+      name: Litres
+      required: true
+      selector:
+        number:
+          min: 0.01
+          mode: box
+          unit_of_measurement: L
+    cost:
+      name: Total cost
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: AUD
+    date:
+      name: Date
+      selector:
+        date:
+    station:
+      name: Fuel station
+      selector:
+        text:
+    full_tank:
+      name: Filled tank completely
+      default: true
+      selector:
+        boolean:
+add_maintenance:
+  name: Add maintenance record
+  description: Record completed maintenance or repairs.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    item:
+      name: Maintenance item
+      required: true
+      selector:
+        text:
+    odometer:
+      name: Odometer
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: km
+    date:
+      name: Date
+      selector:
+        date:
+    cost:
+      name: Cost
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: AUD
+    notes:
+      name: Notes
+      selector:
+        text:
+          multiline: true
+set_maintenance_schedule:
+  name: Set maintenance schedule
+  description: Configure a recurring maintenance interval. Set kilometres, days, or both.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    item:
+      name: Maintenance item
+      required: true
+      selector:
+        text:
+    interval_km:
+      name: Interval in kilometres
+      selector:
+        number:
+          min: 1
+          mode: box
+          unit_of_measurement: km
+    interval_days:
+      name: Interval in days
+      selector:
+        number:
+          min: 1
+          mode: box

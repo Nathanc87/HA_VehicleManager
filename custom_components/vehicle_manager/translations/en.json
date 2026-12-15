@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a vehicle",
+        "description": "Connect Vehicle Manager to an existing Home Assistant odometer sensor. The selected sensor must report a numeric distance.",
+        "data": {
+          "vehicle_name": "Vehicle name",
+          "odometer_entity": "Odometer sensor"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This vehicle and odometer combination is already configured."
+    }
+  }
+}

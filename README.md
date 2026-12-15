@@ -4,13 +4,15 @@ A native Home Assistant custom integration for vehicle maintenance, fuel trackin
 
 ## Current status
 
-**Early development — v0.3.0**
+**Early development — v0.4.0**
 
 The integration currently provides:
 - Multiple vehicle entries linked to existing Home Assistant odometer sensors.
 - A dedicated **Vehicle Manager** sidebar panel.
 - Overview of odometer, full-to-full fuel economy, recorded fuel spend and maintenance records.
 - Forms for recording fuel fills and completed maintenance.
+- Editing of existing completed maintenance records and recurring schedules.
+- Explicit links between completed maintenance records and recurring schedules, with automatic migration of existing name-matched records.
 - Forms for configuring maintenance intervals by kilometres, days, or both.
 - Tables showing fuel history, maintenance history and configured schedules.
 - Persistent local storage for fuel fills, maintenance history and schedules.
@@ -45,14 +47,14 @@ Record every fill, and mark only genuinely full fills as full. The result remain
 
 ## Maintenance schedules
 
-Set an interval in kilometres, days, or both. Add a completed maintenance record using the same item name as the schedule. The last completed date and odometer establish the next due point.
+Set an interval in kilometres, days, or both. Link each completed maintenance record to its recurring schedule using the schedule selector. The linked record's date and odometer establish the next due point. Existing records with matching item names are linked automatically during upgrade.
 
 Examples:
 - Engine oil and filter: 15,000 km and 365 days.
 - Brake fluid: 730 days.
 - Tyre rotation: 10,000 km.
 
-The current panel displays schedule intervals and the last recorded completion. More detailed due calculations, editing/deleting records and reminder controls are planned.
+The panel displays schedule intervals and the last linked completion. Records and schedules can be edited from the Maintenance section. Deleting records and reminder controls are still planned.
 
 ## Data entry actions
 
@@ -61,6 +63,8 @@ The integration retains Home Assistant actions for automations and scripts:
 - `vehicle_manager.add_fuel`
 - `vehicle_manager.add_maintenance`
 - `vehicle_manager.set_maintenance_schedule`
+- `vehicle_manager.update_maintenance`
+- `vehicle_manager.update_maintenance_schedule`
 
 See the action descriptions in **Developer Tools → Actions** for fields and selectors.
 
@@ -74,7 +78,7 @@ See the action descriptions in **Developer Tools → Actions** for fields and se
 
 ## Current limitations
 
-- The panel currently adds and displays records; editing and deleting existing records are not implemented yet.
+- Fuel records cannot yet be edited or deleted. Maintenance records and schedules can be edited.
 - Maintenance due-state calculations and reminders are still being developed.
 - Fuel economy uses full-to-full records; it does not estimate consumption from partial tank records alone.
 - Currency is currently displayed as AUD.

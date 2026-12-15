@@ -211,14 +211,15 @@ class VehicleManagerPanel extends HTMLElement {
       <div class="columns">
         <section class="section">
           <h2>${this._editingMaintenanceId ? "Edit completed maintenance" : "Record completed maintenance"}</h2>
-          <form id="maintenance-form">\n            <input type="hidden" name="record_id" value="${esc(this._editingMaintenanceId)}">
+          <form id="maintenance-form">
+            <input type="hidden" name="record_id" value="${esc(this._editingMaintenanceId)}">
             <label class="wide">Work performed<input name="item" type="text" placeholder="e.g. Engine oil and filter" value="${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.item || "") : "")}" required></label>
             <label class="wide">Link to maintenance schedule<select name="schedule_id"><option value="">Not linked</option>${v.maintenance_schedules.map(s => {
               const current = v.maintenance_entries.find(r => r.id === this._editingMaintenanceId);
               return `<option value="${esc(s.id)}" ${current?.schedule_id === s.id ? "selected" : ""}>${esc(s.item)}</option>`;
             }).join("")}</select></label>
-            <label>Date<input name="date" type="date" value="${today()}" required></label>
-            <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${v.odometer ?? ""}" required></label>
+            <label>Date<input name="date" type="date" value="${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.date || today()) : today())}" required></label>
+            <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.odometer ?? "") : (v.odometer ?? ""))}" required></label>
             <label>Cost (AUD)<input name="cost" type="number" min="0" step="0.01" value="${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.cost ?? 0) : 0)}"></label>
             <label class="wide">Notes<textarea name="notes" placeholder="Parts, workshop, details…">${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.notes || "") : "")}</textarea></label>
             <div class="form-actions"><button type="submit">${this._editingMaintenanceId ? "Update maintenance record" : "Save maintenance record"}</button>${this._editingMaintenanceId ? '<button type="button" class="secondary" id="cancel-maintenance-edit">Cancel</button>' : ""}</div>
@@ -226,7 +227,8 @@ class VehicleManagerPanel extends HTMLElement {
         </section>
         <section class="section">
           <h2>${this._editingScheduleId ? "Edit maintenance schedule" : "Set maintenance schedule"}</h2>
-          <form id="schedule-form">\n            <input type="hidden" name="schedule_id" value="${esc(this._editingScheduleId)}">
+          <form id="schedule-form">
+            <input type="hidden" name="schedule_id" value="${esc(this._editingScheduleId)}">
             <label class="wide">Maintenance item<input name="item" type="text" placeholder="e.g. Engine oil and filter" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.item || "") : "")}" required></label>
             <label>Interval (km)<input name="interval_km" type="number" min="1" step="1" placeholder="e.g. 15000" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_km ?? "") : "")}"></label>
             <label>Interval (days)<input name="interval_days" type="number" min="1" step="1" placeholder="e.g. 365" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_days ?? "") : "")}"></label>
@@ -250,7 +252,7 @@ class VehicleManagerPanel extends HTMLElement {
     if (!v.maintenance_schedules.length) return '<div class="empty">No maintenance schedules configured.</div>';
     const history = v.maintenance_entries || [];
     return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Last done</th><th>Last odometer</th><th></th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
-      const last=history.filter(r=>r.item.toLowerCase()===s.item.toLowerCase()).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer)[0];
+      const last=history.filter(r=>r.schedule_id ? r.schedule_id === s.id : r.item.toLowerCase()===s.item.toLowerCase()).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer)[0];
       const interval=[s.interval_km ? Number(s.interval_km).toLocaleString("en-AU")+" km" : "",s.interval_days ? s.interval_days+" days" : ""].filter(Boolean).join(" / ") || "—";
       return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${last ? this._date(last.date) : "Not recorded"}</td><td>${last ? Number(last.odometer).toLocaleString("en-AU")+" km" : "—"}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button></td></tr>`;
     }).join("")}</tbody></table></div>`;
@@ -298,8 +300,9 @@ class VehicleManagerPanel extends HTMLElement {
       this._render();
       return;
     }
-    await this._action(this._editingScheduleId ? "update_maintenance_schedule" : "set_maintenance_schedule", payload, form);
+    const editing = this._editingScheduleId;
     this._editingScheduleId = "";
+    await this._action(editing ? "update_maintenance_schedule" : "set_maintenance_schedule", payload, form);
   }
 
   _editMaintenance(id) {

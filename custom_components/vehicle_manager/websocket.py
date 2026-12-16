@@ -48,6 +48,7 @@ def websocket_get_data(
             "maintenance_entries": stored.get("maintenance_entries", []),
             "maintenance_schedules": stored.get("maintenance_schedules", []),
             "trips": stored.get("trips", []),
+            "idle_sessions": stored.get("idle_sessions", []),
             "active_trip": stored.get("active_trip"),
             "trip_settings": {
                 "fuel_rate_entity": entry.options.get("fuel_rate_entity", entry.data.get("fuel_rate_entity", "")),
@@ -55,6 +56,7 @@ def websocket_get_data(
                 "engine_entity_type": entry.options.get("engine_entity_type", entry.data.get("engine_entity_type", "binary_sensor")),
                 "trip_end_delay": entry.options.get("trip_end_delay", entry.data.get("trip_end_delay", 300)),
                 "max_fuel_sample_gap": entry.options.get("max_fuel_sample_gap", entry.data.get("max_fuel_sample_gap", 120)),
+                "min_trip_distance": entry.options.get("min_trip_distance", entry.data.get("min_trip_distance", 1.0)),
             },
         })
 

@@ -22,6 +22,7 @@ class VehicleManagerPanel extends HTMLElement {
     this._editingFuelId = "";
     this._editingMaintenanceId = "";
     this._editingScheduleId = "";
+    this._showRotationGuide = false;
     this.attachShadow({ mode: "open" });
   }
 
@@ -139,6 +140,8 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
     this.shadowRoot.querySelectorAll('[data-trip-update][data-field="towing"], [data-trip-update][data-field="notes"]').forEach(control => control.addEventListener("change", () => this._updateTrip(control.dataset.tripUpdate)));
     this.shadowRoot.querySelectorAll('[data-trip-update][data-field="save"]').forEach(button => button.addEventListener("click", () => this._updateTrip(button.dataset.tripUpdate)));
+    this.shadowRoot.querySelector("[data-show-rotation]")?.addEventListener("click", () => { this._showRotationGuide = true; this._render(); });
+    this.shadowRoot.querySelector("[data-close-rotation]")?.addEventListener("click", () => { this._showRotationGuide = false; this._render(); });
     this.shadowRoot.querySelectorAll("[data-edit-fuel]").forEach(button => button.addEventListener("click", () => this._editFuel(button.dataset.editFuel)));
     this.shadowRoot.querySelectorAll("[data-delete-fuel]").forEach(button => button.addEventListener("click", () => this._deleteFuel(button.dataset.deleteFuel)));
     this.shadowRoot.querySelectorAll("[data-edit-maintenance]").forEach(button => button.addEventListener("click", () => this._editMaintenance(button.dataset.editMaintenance)));
@@ -296,7 +299,6 @@ class VehicleManagerPanel extends HTMLElement {
             <label class="wide">Maintenance item<input name="item" type="text" placeholder="e.g. Engine oil and filter" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.item || "") : "")}" required></label>
             <label>Interval (km)<input name="interval_km" type="number" min="1" step="1" placeholder="e.g. 15000" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_km ?? "") : "")}"></label>
             <label>Interval (days)<input name="interval_days" type="number" min="1" step="1" placeholder="e.g. 365" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_days ?? "") : "")}"></label>
-            <label class="wide">Five-tyre rotation pattern (optional)<textarea name="rotation_pattern" placeholder="Record the exact position-to-position sequence, including the spare.">${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.rotation_pattern || "") : "")}</textarea></label>
             <div class="form-actions"><button type="submit">${this._editingScheduleId ? "Update schedule" : "Save schedule"}</button>${this._editingScheduleId ? '<button type="button" class="secondary" id="cancel-schedule-edit">Cancel</button>' : ""}</div>
           </form>
           <p class="muted">Set one interval or both. When both are set, the earlier due point applies. Link each completed service to its schedule. The latest linked record supplies the starting odometer and date for the next due calculation.</p>
@@ -318,7 +320,7 @@ class VehicleManagerPanel extends HTMLElement {
   _scheduleTable(v) {
     if (!v.maintenance_schedules.length) return '<div class="empty">No maintenance schedules configured.</div>';
     const history = v.maintenance_entries || [];
-    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Saved rotation pattern</th><th>Last completed</th><th>Next due</th><th>Status</th><th>Actions</th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
+    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Last completed</th><th>Next due</th><th>Status</th><th>Actions</th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
       const linked = history.filter(r => r.schedule_id === s.id || (!r.schedule_id && r.item.toLowerCase() === s.item.toLowerCase()));
       const last = linked.sort((a,b)=>(b.date||"").localeCompare(a.date||"") || Number(b.odometer||0)-Number(a.odometer||0))[0];
       const interval=[s.interval_km ? Number(s.interval_km).toLocaleString("en-AU")+" km" : "",s.interval_days ? s.interval_days+" days" : ""].filter(Boolean).join(" / ") || "—";
@@ -329,14 +331,15 @@ class VehicleManagerPanel extends HTMLElement {
       const status = !last ? "No completion linked" : remaining !== null ? (remaining < 0 ? Math.abs(Math.round(remaining)).toLocaleString("en-AU")+" km overdue" : Math.round(remaining).toLocaleString("en-AU")+" km remaining") : (dueDate ? "Due "+this._date(dueDate) : "—");
       const lastText = last ? this._date(last.date)+" · "+Number(last.odometer).toLocaleString("en-AU")+" km" : "Not recorded";
       const dueText = [kmText, dueDate ? this._date(dueDate) : ""].filter(x=>x!=="—" && x!=="").join(" / ") || "—";
-      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${esc(s.rotation_pattern || "—")}</td><td>${lastText}</td><td>${dueText}</td><td>${status}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button> <button type="button" class="secondary" data-delete-schedule="${esc(s.id)}">Delete</button></td></tr>`;
-    }).join("")}</tbody></table></div>`;
+      const infoButton = s.item.trim().toLowerCase() === "tyre rotation" ? `<button type="button" class="secondary" data-show-rotation title="Show five-tyre rotation guide">ⓘ Info</button>` : "";
+      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${lastText}</td><td>${dueText}</td><td>${status}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button> <button type="button" class="secondary" data-delete-schedule="${esc(s.id)}">Delete</button> ${infoButton}</td></tr>`;
+    }).join("")}</tbody></table></div>${this._showRotationGuide ? `<div role="dialog" aria-modal="true" style="position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px"><div style="background:var(--card-background-color);border-radius:14px;padding:16px;max-width:900px;width:100%;max-height:95vh;overflow:auto"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Tyre Rotation · Five-tyre pattern</h2><button type="button" class="secondary" data-close-rotation>Close</button></div><img src="/vehicle_manager_panel/tyre-rotation-guide.svg" alt="Five-tyre rotation diagram" style="width:100%;height:auto;max-height:78vh;object-fit:contain"></div></div>` : ""}`;
   }
 
   _maintenanceTable(v) {
     const rows=[...v.maintenance_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer);
     if(!rows.length) return '<div class="empty">No completed maintenance recorded yet.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Linked schedule</th><th>Rotation pattern used</th><th>Notes</th><th></th></tr></thead><tbody>${rows.map(r=>{ const linked=v.maintenance_schedules.find(s=>s.id===r.schedule_id); return `<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(linked?.item || "—")}</td><td>${esc(r.rotation_pattern || "—")}</td><td>${esc(r.notes || "—")}</td><td><button type="button" class="secondary" data-edit-maintenance="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-maintenance="${esc(r.id)}">Delete</button></td></tr>`; }).join("")}</tbody></table></div>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Linked schedule</th><th>Notes</th><th></th></tr></thead><tbody>${rows.map(r=>{ const linked=v.maintenance_schedules.find(s=>s.id===r.schedule_id); return `<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(linked?.item || "—")}</td><td></td><td>${esc(r.notes || "—")}</td><td><button type="button" class="secondary" data-edit-maintenance="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-maintenance="${esc(r.id)}">Delete</button></td></tr>`; }).join("")}</tbody></table></div>`;
   }
 
   async _submitFuel(event) {

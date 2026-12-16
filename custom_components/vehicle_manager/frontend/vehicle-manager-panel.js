@@ -68,7 +68,7 @@ class VehicleManagerPanel extends HTMLElement {
     const vehicle = this._vehicle;
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display:block; color:var(--primary-text-color); }
+        :host { display:block; color:var(--primary-text-color); }\n        .brand { display:flex; align-items:center; gap:12px; }\n        .app-icon { width:42px; height:42px; color:var(--primary-color); flex:none; }
         * { box-sizing:border-box; }
         .page { max-width:1180px; margin:0 auto; padding:24px; }
         header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:22px; }
@@ -108,7 +108,7 @@ class VehicleManagerPanel extends HTMLElement {
       </style>
       <div class="page">
         <header>
-          <div><h1>Vehicle Manager</h1><div class="muted">Fuel, maintenance and running costs</div></div>
+          <div class="brand"><svg class="app-icon" viewBox="0 0 48 48" role="img" aria-label="Vehicle Manager"><path d="M8 27.5 11.5 16a5 5 0 0 1 4.8-3.5h15.4a5 5 0 0 1 4.8 3.5L40 27.5v10a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5V35H15v2.5a2.5 2.5 0 0 1-2.5 2.5h-2A2.5 2.5 0 0 1 8 37.5z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="M12 25h24M16 17h16M14 30h.1M34 30h.1" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m23 18-4 7h5l-1 6 7-9h-5l2-4z" fill="currentColor"/></svg><div><h1>Vehicle Manager</h1><div class="muted">Fuel, maintenance and running costs</div></div></div>
           <div style="min-width:220px;max-width:320px;flex:1">
             <label>Vehicle
               <select id="vehicle">
@@ -136,6 +136,8 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
     this.shadowRoot.querySelectorAll("[data-edit-maintenance]").forEach(button => button.addEventListener("click", () => this._editMaintenance(button.dataset.editMaintenance)));
     this.shadowRoot.querySelectorAll("[data-edit-schedule]").forEach(button => button.addEventListener("click", () => this._editSchedule(button.dataset.editSchedule)));
+    this.shadowRoot.querySelectorAll("[data-delete-maintenance]").forEach(button => button.addEventListener("click", () => this._deleteMaintenance(button.dataset.deleteMaintenance)));
+    this.shadowRoot.querySelectorAll("[data-delete-schedule]").forEach(button => button.addEventListener("click", () => this._deleteSchedule(button.dataset.deleteSchedule)));
     this.shadowRoot.querySelector("#cancel-maintenance-edit")?.addEventListener("click", () => { this._editingMaintenanceId = ""; this._render(); });
     this.shadowRoot.querySelector("#cancel-schedule-edit")?.addEventListener("click", () => { this._editingScheduleId = ""; this._render(); });
   }
@@ -234,7 +236,7 @@ class VehicleManagerPanel extends HTMLElement {
             <label>Interval (days)<input name="interval_days" type="number" min="1" step="1" placeholder="e.g. 365" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_days ?? "") : "")}"></label>
             <div class="form-actions"><button type="submit">${this._editingScheduleId ? "Update schedule" : "Save schedule"}</button>${this._editingScheduleId ? '<button type="button" class="secondary" id="cancel-schedule-edit">Cancel</button>' : ""}</div>
           </form>
-          <p class="muted">Set one interval or both. When both are set, the earlier due point applies. Record a completed service with the matching item name to start its due calculation.</p>
+          <p class="muted">Set one interval or both. When both are set, the earlier due point applies. Link each completed service to its schedule. The latest linked record supplies the starting odometer and date for the next due calculation.</p>
         </section>
       </div>
       <section class="section" style="margin-top:16px"><h2>Maintenance schedules</h2>${this._scheduleTable(v)}</section>
@@ -251,17 +253,25 @@ class VehicleManagerPanel extends HTMLElement {
   _scheduleTable(v) {
     if (!v.maintenance_schedules.length) return '<div class="empty">No maintenance schedules configured.</div>';
     const history = v.maintenance_entries || [];
-    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Last done</th><th>Last odometer</th><th></th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
-      const last=history.filter(r=>r.schedule_id ? r.schedule_id === s.id : r.item.toLowerCase()===s.item.toLowerCase()).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer)[0];
+    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Last completed</th><th>Next due</th><th>Status</th><th>Actions</th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
+      const linked = history.filter(r => r.schedule_id === s.id || (!r.schedule_id && r.item.toLowerCase() === s.item.toLowerCase()));
+      const last = linked.sort((a,b)=>(b.date||"").localeCompare(a.date||"") || Number(b.odometer||0)-Number(a.odometer||0))[0];
       const interval=[s.interval_km ? Number(s.interval_km).toLocaleString("en-AU")+" km" : "",s.interval_days ? s.interval_days+" days" : ""].filter(Boolean).join(" / ") || "—";
-      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${last ? this._date(last.date) : "Not recorded"}</td><td>${last ? Number(last.odometer).toLocaleString("en-AU")+" km" : "—"}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button></td></tr>`;
+      const dueKm = last && s.interval_km ? Number(last.odometer) + Number(s.interval_km) : null;
+      const remaining = dueKm !== null && v.odometer != null ? dueKm - Number(v.odometer) : null;
+      const dueDate = last && s.interval_days ? new Date(new Date(last.date+"T00:00:00").getTime()+Number(s.interval_days)*86400000).toISOString().slice(0,10) : null;
+      const kmText = dueKm === null ? "—" : dueKm.toLocaleString("en-AU",{maximumFractionDigits:0})+" km";
+      const status = !last ? "No completion linked" : remaining !== null ? (remaining < 0 ? Math.abs(Math.round(remaining)).toLocaleString("en-AU")+" km overdue" : Math.round(remaining).toLocaleString("en-AU")+" km remaining") : (dueDate ? "Due "+this._date(dueDate) : "—");
+      const lastText = last ? this._date(last.date)+" · "+Number(last.odometer).toLocaleString("en-AU")+" km" : "Not recorded";
+      const dueText = [kmText, dueDate ? this._date(dueDate) : ""].filter(x=>x!=="—" && x!=="").join(" / ") || "—";
+      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${lastText}</td><td>${dueText}</td><td>${status}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button> <button type="button" class="secondary" data-delete-schedule="${esc(s.id)}">Delete</button></td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 
   _maintenanceTable(v) {
     const rows=[...v.maintenance_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer);
     if(!rows.length) return '<div class="empty">No completed maintenance recorded yet.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Linked schedule</th><th>Notes</th><th></th></tr></thead><tbody>${rows.map(r=>{ const linked=v.maintenance_schedules.find(s=>s.id===r.schedule_id); return `<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(linked?.item || "—")}</td><td>${esc(r.notes || "—")}</td><td><button type="button" class="secondary" data-edit-maintenance="${esc(r.id)}">Edit</button></td></tr>`; }).join("")}</tbody></table></div>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Linked schedule</th><th>Notes</th><th></th></tr></thead><tbody>${rows.map(r=>{ const linked=v.maintenance_schedules.find(s=>s.id===r.schedule_id); return `<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(linked?.item || "—")}</td><td>${esc(r.notes || "—")}</td><td><button type="button" class="secondary" data-edit-maintenance="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-maintenance="${esc(r.id)}">Delete</button></td></tr>`; }).join("")}</tbody></table></div>`;
   }
 
   async _submitFuel(event) {
@@ -328,10 +338,22 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#schedule-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  async _deleteMaintenance(id) {
+    const record = this._vehicle?.maintenance_entries.find(row => row.id === id);
+    if (!record || !window.confirm(`Delete the completed maintenance record "${record.item}"? This cannot be undone.`)) return;
+    await this._action("delete_maintenance", { vehicle_id: this._vehicleId, record_id: id }, null);
+  }
+
+  async _deleteSchedule(id) {
+    const schedule = this._vehicle?.maintenance_schedules.find(row => row.id === id);
+    if (!schedule || !window.confirm(`Delete the schedule "${schedule.item}"? Completed history will be kept but unlinked from this schedule.`)) return;
+    await this._action("delete_maintenance_schedule", { vehicle_id: this._vehicleId, schedule_id: id }, null);
+  }
+
   async _action(service, payload, form) {
     try {
       await this._hass.callService("vehicle_manager", service, payload);
-      form.reset();
+      if (form) form.reset();
       this._error = "";
       await this._load();
     } catch (err) {

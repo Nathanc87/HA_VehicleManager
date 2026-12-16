@@ -71,7 +71,7 @@ class VehicleManagerPanel extends HTMLElement {
       <style>
         :host { display:block; color:var(--primary-text-color); }
         .brand { display:flex; align-items:center; gap:12px; }
-        .app-icon { width:42px; height:42px; color:var(--primary-color); flex:none; }
+        .app-icon { width:46px; height:46px; object-fit:contain; flex:none; }
         * { box-sizing:border-box; }
         .page { max-width:1180px; margin:0 auto; padding:24px; }
         header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:22px; }
@@ -111,7 +111,7 @@ class VehicleManagerPanel extends HTMLElement {
       </style>
       <div class="page">
         <header>
-          <div class="brand"><svg class="app-icon" viewBox="0 0 48 48" role="img" aria-label="Vehicle Manager"><path d="M8 27.5 11.5 16a5 5 0 0 1 4.8-3.5h15.4a5 5 0 0 1 4.8 3.5L40 27.5v10a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5V35H15v2.5a2.5 2.5 0 0 1-2.5 2.5h-2A2.5 2.5 0 0 1 8 37.5z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="M12 25h24M16 17h16M14 30h.1M34 30h.1" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m23 18-4 7h5l-1 6 7-9h-5l2-4z" fill="currentColor"/></svg><div><h1>Vehicle Manager</h1><div class="muted">Fuel economy and maintenance</div></div></div>
+          <div class="brand"><img class="app-icon" src="/vehicle_manager_panel/vehicle-manager-logo.svg" alt="Vehicle Manager logo"><div><h1>Vehicle Manager</h1><div class="muted">Fuel economy and maintenance</div></div></div>
           <div style="min-width:220px;max-width:320px;flex:1">
             <label>Vehicle
               <select id="vehicle">
@@ -207,7 +207,7 @@ class VehicleManagerPanel extends HTMLElement {
             <div><div class="metric-label">Average economy</div><div class="metric">${this._economy(v.fuel_entries) == null ? "—" : this._economy(v.fuel_entries).toFixed(1) + " L/100 km"}</div></div>
             <div><div class="metric-label">Recorded fills</div><div class="metric">${v.fuel_entries.length}</div></div>
           </div>
-          <p class="muted">For accurate full-to-full economy, record every fill and only tick the full-tank box when the tank is genuinely full. Partial fills are included between full-tank readings.</p>
+          <p class="muted">Automatic detection is enabled when a fuel-level sensor is configured. A rise of at least the configured threshold must remain stable for the configured period before a fill is recorded. Detected entries are estimates and can be edited or deleted below. For accurate full-to-full economy, mark only genuinely full fills as full.</p>
         </section>
       </div>
       <section class="section" style="margin-top:16px"><h2>Fuel history</h2>${this._fuelTable(v)}</section>`;
@@ -252,8 +252,8 @@ class VehicleManagerPanel extends HTMLElement {
     const rows = [...v.fuel_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"") || b.odometer-a.odometer);
     const shown = limit ? rows.slice(0,limit) : rows;
     if (!shown.length) return '<div class="empty">No fuel entries recorded yet.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Station</th><th>Full tank</th><th>Actions</th></tr></thead><tbody>${shown.map(r=>{
-      return `<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td><td><button type="button" class="secondary" data-edit-fuel="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-fuel="${esc(r.id)}">Delete</button></td></tr>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Station</th><th>Full tank</th><th>Source</th><th>Fuel level</th><th>Actions</th></tr></thead><tbody>${shown.map(r=>{
+      return `<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td><td>${r.source === "automatic" ? "Automatic" : "Manual"}</td><td>${r.source === "automatic" && r.fuel_level_before != null ? `${Number(r.fuel_level_before).toFixed(1)}% → ${Number(r.fuel_level_after).toFixed(1)}%` : "—"}</td><td><button type="button" class="secondary" data-edit-fuel="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-fuel="${esc(r.id)}">Delete</button></td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 

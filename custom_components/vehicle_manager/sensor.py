@@ -15,9 +15,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
 from .const import (
+    CONF_FUEL_LEVEL_ENTITY,
     CONF_ODOMETER_ENTITY,
+    CONF_TANK_CAPACITY,
     CONF_VEHICLE_NAME,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TANK_CAPACITY,
     DOMAIN,
 )
 
@@ -30,10 +33,22 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up vehicle sensors."""
-    source_entity = entry.data[CONF_ODOMETER_ENTITY]
+    source_entity = entry.options.get(
+        CONF_ODOMETER_ENTITY, entry.data[CONF_ODOMETER_ENTITY]
+    )
+    fuel_entity = entry.options.get(
+        CONF_FUEL_LEVEL_ENTITY,
+        entry.data.get(CONF_FUEL_LEVEL_ENTITY, ""),
+    )
+    tank_capacity = float(
+        entry.options.get(
+            CONF_TANK_CAPACITY,
+            entry.data.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY),
+        )
+    )
 
     async def async_update_data():
-        """Read odometer and calculate vehicle statistics."""
+        """Read configured vehicle sensors and calculate statistics."""
         state = hass.states.get(source_entity)
         odometer = None
         if state is not None and state.state not in ("unknown", "unavailable"):
@@ -47,6 +62,22 @@ async def async_setup_entry(
             except (TypeError, ValueError):
                 _LOGGER.warning("Odometer entity %s has a non-numeric state", source_entity)
 
+        fuel_level = None
+        fuel_remaining = None
+        fuel_to_fill = None
+        if fuel_entity:
+            fuel_state = hass.states.get(fuel_entity)
+            if fuel_state is not None and fuel_state.state not in ("unknown", "unavailable"):
+                try:
+                    fuel_level = float(fuel_state.state)
+                    if 0 <= fuel_level <= 100:
+                        fuel_remaining = round(tank_capacity * fuel_level / 100, 1)
+                        fuel_to_fill = round(tank_capacity - fuel_remaining, 1)
+                    else:
+                        fuel_level = None
+                except (TypeError, ValueError):
+                    _LOGGER.warning("Fuel-level entity %s has a non-numeric state", fuel_entity)
+
         records = hass.data[DOMAIN].get(entry.entry_id, {})
         fuel_entries = records.get("fuel_entries", [])
         total_fuel_cost = sum(float(row.get("cost", 0)) for row in fuel_entries)
@@ -58,6 +89,10 @@ async def async_setup_entry(
         )
         return {
             "odometer": odometer,
+            "fuel_level_percent": fuel_level,
+            "fuel_remaining_litres": fuel_remaining,
+            "fuel_to_fill_litres": fuel_to_fill,
+            "tank_capacity_litres": tank_capacity,
             "fuel_economy": economy,
             "fuel_cost": round(total_fuel_cost, 2),
             "fuel_entries": len(fuel_entries),

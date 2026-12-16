@@ -176,6 +176,32 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         # with the same name.
         await save(entry.entry_id, data)
 
+
+
+    async def update_trip(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        trip_id = call.data["trip_id"]
+        trip = next((row for row in data.get("trips", []) if row.get("id") == trip_id), None)
+        active = data.get("active_trip")
+        if trip is None and active and active.get("id") == trip_id:
+            trip = active
+        if trip is None:
+            raise HomeAssistantError("Trip not found.")
+        trip["towing"] = bool(call.data.get("towing", trip.get("towing", False)))
+        trip["notes"] = call.data.get("notes", trip.get("notes", ""))
+        if call.data.get("start_odometer") is not None:
+            trip["start_odometer"] = float(call.data["start_odometer"])
+        if call.data.get("end_odometer") is not None:
+            trip["end_odometer"] = float(call.data["end_odometer"])
+        if trip.get("end_odometer") is not None:
+            trip["distance_km"] = max(0.0, float(trip["end_odometer"]) - float(trip["start_odometer"]))
+        if call.data.get("fuel_used_litres") is not None:
+            trip["fuel_used_litres"] = float(call.data["fuel_used_litres"])
+        distance = trip.get("distance_km")
+        litres = float(trip.get("fuel_used_litres", 0))
+        trip["economy_l_per_100km"] = round(litres / distance * 100, 2) if distance and distance > 0 else None
+        await save(entry.entry_id, data)
+
     common = {vol.Required(ATTR_VEHICLE_ID): str}
     hass.services.async_register(DOMAIN, "add_fuel", add_fuel, schema=vol.Schema({
         **common, vol.Required("odometer"): vol.Coerce(float),
@@ -222,4 +248,13 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     }))
     hass.services.async_register(DOMAIN, "delete_maintenance_schedule", delete_maintenance_schedule, schema=vol.Schema({
         **common, vol.Required("schedule_id"): str,
+    }))
+
+    hass.services.async_register(DOMAIN, "update_trip", update_trip, schema=vol.Schema({
+        **common, vol.Required("trip_id"): str,
+        vol.Optional("towing", default=False): bool,
+        vol.Optional("notes", default=""): str,
+        vol.Optional("start_odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("end_odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("fuel_used_litres"): vol.All(vol.Coerce(float), vol.Range(min=0)),
     }))

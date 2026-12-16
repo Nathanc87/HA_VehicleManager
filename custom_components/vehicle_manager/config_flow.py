@@ -16,6 +16,7 @@ from .const import (
     CONF_ENGINE_RPM_THRESHOLD,
     CONF_TRIP_END_DELAY,
     CONF_MAX_FUEL_SAMPLE_GAP,
+    CONF_MIN_TRIP_DISTANCE,
     CONF_FUEL_RISE_THRESHOLD,
     CONF_FUEL_STABILISATION_MINUTES,
     CONF_MAINTENANCE_CALENDAR,
@@ -28,6 +29,7 @@ from .const import (
     DEFAULT_ENGINE_RPM_THRESHOLD,
     DEFAULT_TRIP_END_DELAY,
     DEFAULT_MAX_FUEL_SAMPLE_GAP,
+    DEFAULT_MIN_TRIP_DISTANCE,
     DOMAIN,
 )
 
@@ -132,6 +134,7 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_ENGINE_RPM_THRESHOLD: int(user_input.get(CONF_ENGINE_RPM_THRESHOLD, DEFAULT_ENGINE_RPM_THRESHOLD)),
                     CONF_TRIP_END_DELAY: int(user_input.get(CONF_TRIP_END_DELAY, DEFAULT_TRIP_END_DELAY)),
                     CONF_MAX_FUEL_SAMPLE_GAP: int(user_input.get(CONF_MAX_FUEL_SAMPLE_GAP, DEFAULT_MAX_FUEL_SAMPLE_GAP)),
+                    CONF_MIN_TRIP_DISTANCE: float(user_input.get(CONF_MIN_TRIP_DISTANCE, DEFAULT_MIN_TRIP_DISTANCE)),
                 },
             )
 
@@ -163,6 +166,7 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ),
                 vol.Required(CONF_TRIP_END_DELAY, default=DEFAULT_TRIP_END_DELAY): _seconds_selector(30, 1800),
                 vol.Required(CONF_MAX_FUEL_SAMPLE_GAP, default=DEFAULT_MAX_FUEL_SAMPLE_GAP): _seconds_selector(10, 600),
+                vol.Required(CONF_MIN_TRIP_DISTANCE, default=DEFAULT_MIN_TRIP_DISTANCE): selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=20, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="km")),
             }
         )
 
@@ -209,6 +213,7 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_ENGINE_RPM_THRESHOLD] = int(user_input.get(CONF_ENGINE_RPM_THRESHOLD, DEFAULT_ENGINE_RPM_THRESHOLD))
             user_input[CONF_TRIP_END_DELAY] = int(user_input.get(CONF_TRIP_END_DELAY, DEFAULT_TRIP_END_DELAY))
             user_input[CONF_MAX_FUEL_SAMPLE_GAP] = int(user_input.get(CONF_MAX_FUEL_SAMPLE_GAP, DEFAULT_MAX_FUEL_SAMPLE_GAP))
+            user_input[CONF_MIN_TRIP_DISTANCE] = float(user_input.get(CONF_MIN_TRIP_DISTANCE, DEFAULT_MIN_TRIP_DISTANCE))
             return self.async_create_entry(title="", data=user_input)
 
         current_odometer = self.config_entry.options.get(
@@ -238,6 +243,7 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
         current_rpm_threshold = self.config_entry.options.get(CONF_ENGINE_RPM_THRESHOLD, self.config_entry.data.get(CONF_ENGINE_RPM_THRESHOLD, DEFAULT_ENGINE_RPM_THRESHOLD))
         current_trip_delay = self.config_entry.options.get(CONF_TRIP_END_DELAY, self.config_entry.data.get(CONF_TRIP_END_DELAY, DEFAULT_TRIP_END_DELAY))
         current_sample_gap = self.config_entry.options.get(CONF_MAX_FUEL_SAMPLE_GAP, self.config_entry.data.get(CONF_MAX_FUEL_SAMPLE_GAP, DEFAULT_MAX_FUEL_SAMPLE_GAP))
+        current_min_trip_distance = self.config_entry.options.get(CONF_MIN_TRIP_DISTANCE, self.config_entry.data.get(CONF_MIN_TRIP_DISTANCE, DEFAULT_MIN_TRIP_DISTANCE))
         current_calendar = self.config_entry.options.get(
             CONF_MAINTENANCE_CALENDAR,
             self.config_entry.data.get(CONF_MAINTENANCE_CALENDAR, ""),
@@ -280,6 +286,7 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Required(CONF_TRIP_END_DELAY, default=int(current_trip_delay)): _seconds_selector(30, 1800),
                 vol.Required(CONF_MAX_FUEL_SAMPLE_GAP, default=int(current_sample_gap)): _seconds_selector(10, 600),
+                vol.Required(CONF_MIN_TRIP_DISTANCE, default=float(current_min_trip_distance)): selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=20, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="km")),
             }
         )
 

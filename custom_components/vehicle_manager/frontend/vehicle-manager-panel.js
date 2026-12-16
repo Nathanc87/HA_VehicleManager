@@ -137,7 +137,8 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#fuel-form")?.addEventListener("submit", event => this._submitFuel(event));
     this.shadowRoot.querySelector("#maintenance-form")?.addEventListener("submit", event => this._submitMaintenance(event));
     this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
-    this.shadowRoot.querySelectorAll("[data-trip-update]").forEach(control => control.addEventListener("change", () => this._updateTrip(control.dataset.tripUpdate)));
+    this.shadowRoot.querySelectorAll('[data-trip-update][data-field="towing"], [data-trip-update][data-field="notes"]').forEach(control => control.addEventListener("change", () => this._updateTrip(control.dataset.tripUpdate)));
+    this.shadowRoot.querySelectorAll('[data-trip-update][data-field="save"]').forEach(button => button.addEventListener("click", () => this._updateTrip(button.dataset.tripUpdate)));
     this.shadowRoot.querySelectorAll("[data-edit-fuel]").forEach(button => button.addEventListener("click", () => this._editFuel(button.dataset.editFuel)));
     this.shadowRoot.querySelectorAll("[data-delete-fuel]").forEach(button => button.addEventListener("click", () => this._deleteFuel(button.dataset.deleteFuel)));
     this.shadowRoot.querySelectorAll("[data-edit-maintenance]").forEach(button => button.addEventListener("click", () => this._editMaintenance(button.dataset.editMaintenance)));

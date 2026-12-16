@@ -126,6 +126,33 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         })
         await save(entry.entry_id, data)
 
+    async def delete_maintenance(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        record_id = call.data["record_id"]
+        before = len(data["maintenance_entries"])
+        data["maintenance_entries"] = [
+            row for row in data["maintenance_entries"]
+            if row.get("id") != record_id
+        ]
+        if len(data["maintenance_entries"]) == before:
+            raise HomeAssistantError("Maintenance record not found.")
+        await save(entry.entry_id, data)
+
+    async def delete_maintenance_schedule(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        schedule_id = call.data["schedule_id"]
+        before = len(data["maintenance_schedules"])
+        data["maintenance_schedules"] = [
+            row for row in data["maintenance_schedules"]
+            if row.get("id") != schedule_id
+        ]
+        if len(data["maintenance_schedules"]) == before:
+            raise HomeAssistantError("Maintenance schedule not found.")
+        # Keep completed service history. Its old schedule_id remains as an
+        # orphaned reference so it is not silently linked to a future schedule
+        # with the same name.
+        await save(entry.entry_id, data)
+
     common = {vol.Required(ATTR_VEHICLE_ID): str}
     hass.services.async_register(DOMAIN, "add_fuel", add_fuel, schema=vol.Schema({
         **common, vol.Required("odometer"): vol.Coerce(float),
@@ -156,4 +183,10 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         **common, vol.Required("schedule_id"): str, vol.Required("item"): vol.All(str, vol.Length(min=1)),
         vol.Optional("interval_km"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
         vol.Optional("interval_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+    }))
+    hass.services.async_register(DOMAIN, "delete_maintenance", delete_maintenance, schema=vol.Schema({
+        **common, vol.Required("record_id"): str,
+    }))
+    hass.services.async_register(DOMAIN, "delete_maintenance_schedule", delete_maintenance_schedule, schema=vol.Schema({
+        **common, vol.Required("schedule_id"): str,
     }))

@@ -290,6 +290,7 @@ class VehicleManagerPanel extends HTMLElement {
             <label class="wide">Maintenance item<input name="item" type="text" placeholder="e.g. Engine oil and filter" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.item || "") : "")}" required></label>
             <label>Interval (km)<input name="interval_km" type="number" min="1" step="1" placeholder="e.g. 15000" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_km ?? "") : "")}"></label>
             <label>Interval (days)<input name="interval_days" type="number" min="1" step="1" placeholder="e.g. 365" value="${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.interval_days ?? "") : "")}"></label>
+            <label class="wide">Five-tyre rotation pattern (optional)<textarea name="rotation_pattern" placeholder="Record the exact position-to-position sequence, including the spare.">${esc(this._editingScheduleId ? (v.maintenance_schedules.find(s => s.id === this._editingScheduleId)?.rotation_pattern || "") : "")}</textarea></label>
             <div class="form-actions"><button type="submit">${this._editingScheduleId ? "Update schedule" : "Save schedule"}</button>${this._editingScheduleId ? '<button type="button" class="secondary" id="cancel-schedule-edit">Cancel</button>' : ""}</div>
           </form>
           <p class="muted">Set one interval or both. When both are set, the earlier due point applies. Link each completed service to its schedule. The latest linked record supplies the starting odometer and date for the next due calculation.</p>
@@ -329,7 +330,7 @@ class VehicleManagerPanel extends HTMLElement {
   _maintenanceTable(v) {
     const rows=[...v.maintenance_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"")||b.odometer-a.odometer);
     if(!rows.length) return '<div class="empty">No completed maintenance recorded yet.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Linked schedule</th><th>Notes</th><th></th></tr></thead><tbody>${rows.map(r=>{ const linked=v.maintenance_schedules.find(s=>s.id===r.schedule_id); return `<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(linked?.item || "—")}</td><td>${esc(r.notes || "—")}</td><td><button type="button" class="secondary" data-edit-maintenance="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-maintenance="${esc(r.id)}">Delete</button></td></tr>`; }).join("")}</tbody></table></div>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Work</th><th>Odometer</th><th>Cost</th><th>Linked schedule</th><th>Rotation pattern used</th><th>Notes</th><th></th></tr></thead><tbody>${rows.map(r=>{ const linked=v.maintenance_schedules.find(s=>s.id===r.schedule_id); return `<tr><td>${this._date(r.date)}</td><td>${esc(r.item)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${this._money(r.cost)}</td><td>${esc(linked?.item || "—")}</td><td>${esc(r.rotation_pattern || "—")}</td><td>${esc(r.notes || "—")}</td><td><button type="button" class="secondary" data-edit-maintenance="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-maintenance="${esc(r.id)}">Delete</button></td></tr>`; }).join("")}</tbody></table></div>`;
   }
 
   async _submitFuel(event) {
@@ -390,6 +391,7 @@ class VehicleManagerPanel extends HTMLElement {
     if (this._editingScheduleId) payload.schedule_id = this._editingScheduleId;
     if (data.interval_km) payload.interval_km = Number(data.interval_km);
     if (data.interval_days) payload.interval_days = Number(data.interval_days);
+    payload.rotation_pattern = data.rotation_pattern || "";
     if (!payload.interval_km && !payload.interval_days) {
       this._error = "Enter a kilometre interval, a day interval, or both.";
       this._render();

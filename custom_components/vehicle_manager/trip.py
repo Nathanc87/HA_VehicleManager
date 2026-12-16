@@ -118,6 +118,7 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
                 trip["fuel_used_litres"] = round(float(trip.get("fuel_used_litres", 0)) + ((previous_rate + rate) / 2) * seconds / 3600, 4)
         runtime["last_fuel_at"] = now if rate is not None else None
         runtime["last_fuel_rate"] = rate
+        await persist()
 
     @callback
     def state_changed(event):

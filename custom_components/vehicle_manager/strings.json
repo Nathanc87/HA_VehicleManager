@@ -10,7 +10,8 @@
           "fuel_level_entity": "Fuel-level sensor (percentage)",
           "tank_capacity": "Fuel tank capacity (litres)",
           "fuel_rise_threshold": "Fuel rise threshold (%)",
-          "fuel_stabilisation_minutes": "Fuel rise stabilisation (minutes)"
+          "fuel_stabilisation_minutes": "Fuel rise stabilisation (minutes)",
+          "maintenance_calendar": "Maintenance calendar (optional)"
         }
       }
     },
@@ -22,13 +23,14 @@
     "step": {
       "init": {
         "title": "Vehicle sensor and fuel detection settings",
-        "description": "Select the Home Assistant entities used for odometer and fuel level. A detected fuel-level rise must remain above the threshold for the stabilisation period.",
+        "description": "Select the Home Assistant entities used for odometer and fuel level. A detected fuel-level rise must remain above the threshold for the stabilisation period. Select a Local Calendar entity for maintenance reminders, or leave it blank to disable calendar integration.",
         "data": {
           "odometer_entity": "Odometer sensor",
           "fuel_level_entity": "Fuel-level sensor (percentage)",
           "tank_capacity": "Fuel tank capacity (litres)",
           "fuel_rise_threshold": "Fuel rise threshold (%)",
-          "fuel_stabilisation_minutes": "Fuel rise stabilisation (minutes)"
+          "fuel_stabilisation_minutes": "Fuel rise stabilisation (minutes)",
+          "maintenance_calendar": "Maintenance calendar (optional)"
         }
       }
     }

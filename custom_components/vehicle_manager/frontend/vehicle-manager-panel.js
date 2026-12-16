@@ -313,7 +313,7 @@ class VehicleManagerPanel extends HTMLElement {
   _scheduleTable(v) {
     if (!v.maintenance_schedules.length) return '<div class="empty">No maintenance schedules configured.</div>';
     const history = v.maintenance_entries || [];
-    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Last completed</th><th>Next due</th><th>Status</th><th>Actions</th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
+    return `<div class="table-wrap"><table><thead><tr><th>Item</th><th>Interval</th><th>Saved rotation pattern</th><th>Last completed</th><th>Next due</th><th>Status</th><th>Actions</th></tr></thead><tbody>${v.maintenance_schedules.map(s=>{
       const linked = history.filter(r => r.schedule_id === s.id || (!r.schedule_id && r.item.toLowerCase() === s.item.toLowerCase()));
       const last = linked.sort((a,b)=>(b.date||"").localeCompare(a.date||"") || Number(b.odometer||0)-Number(a.odometer||0))[0];
       const interval=[s.interval_km ? Number(s.interval_km).toLocaleString("en-AU")+" km" : "",s.interval_days ? s.interval_days+" days" : ""].filter(Boolean).join(" / ") || "—";
@@ -324,7 +324,7 @@ class VehicleManagerPanel extends HTMLElement {
       const status = !last ? "No completion linked" : remaining !== null ? (remaining < 0 ? Math.abs(Math.round(remaining)).toLocaleString("en-AU")+" km overdue" : Math.round(remaining).toLocaleString("en-AU")+" km remaining") : (dueDate ? "Due "+this._date(dueDate) : "—");
       const lastText = last ? this._date(last.date)+" · "+Number(last.odometer).toLocaleString("en-AU")+" km" : "Not recorded";
       const dueText = [kmText, dueDate ? this._date(dueDate) : ""].filter(x=>x!=="—" && x!=="").join(" / ") || "—";
-      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${lastText}</td><td>${dueText}</td><td>${status}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button> <button type="button" class="secondary" data-delete-schedule="${esc(s.id)}">Delete</button></td></tr>`;
+      return `<tr><td>${esc(s.item)}</td><td>${interval}</td><td>${esc(s.rotation_pattern || "—")}</td><td>${lastText}</td><td>${dueText}</td><td>${status}</td><td><button type="button" class="secondary" data-edit-schedule="${esc(s.id)}">Edit</button> <button type="button" class="secondary" data-delete-schedule="${esc(s.id)}">Delete</button></td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 

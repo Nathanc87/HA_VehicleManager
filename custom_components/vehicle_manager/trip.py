@@ -68,7 +68,7 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
         trip = data.get("active_trip")
         if not trip:
             return
-        now = dt_util.now()
+        now = runtime.get("engine_off_at") or dt_util.now()
         trip["ended_at"] = now.isoformat()
         end_odo = _number(hass, entry.options.get("odometer_entity", entry.data.get("odometer_entity")))
         if end_odo is not None:
@@ -133,11 +133,13 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
                 if cancel:
                     cancel()
                     runtime["cancel_end"] = None
+                runtime["engine_off_at"] = None
                 hass.async_create_task(start_trip())
             elif running is False and data.get("active_trip"):
                 cancel = runtime.get("cancel_end")
                 if cancel:
                     cancel()
+                runtime["engine_off_at"] = dt_util.now()
                 delay = int(entry.options.get(CONF_TRIP_END_DELAY, entry.data.get(CONF_TRIP_END_DELAY, 300)))
                 runtime["cancel_end"] = async_call_later(hass, delay, lambda _now: hass.async_create_task(finish_trip()))
 

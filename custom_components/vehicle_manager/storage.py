@@ -14,4 +14,10 @@ def get_store(hass, entry_id: str) -> Store:
 
 def default_data() -> dict:
     """Return an empty vehicle record."""
-    return {"fuel_entries": [], "maintenance_entries": [], "maintenance_schedules": []}
+    return {
+        "fuel_entries": [],
+        "maintenance_entries": [],
+        "maintenance_schedules": [],
+        "trips": [],
+        "active_trip": None,
+    }

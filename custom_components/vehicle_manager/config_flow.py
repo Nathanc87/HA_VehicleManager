@@ -10,10 +10,14 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_FUEL_LEVEL_ENTITY,
+    CONF_FUEL_RISE_THRESHOLD,
+    CONF_FUEL_STABILISATION_MINUTES,
     CONF_ODOMETER_ENTITY,
     CONF_TANK_CAPACITY,
     CONF_VEHICLE_NAME,
     DEFAULT_TANK_CAPACITY,
+    DEFAULT_FUEL_RISE_THRESHOLD,
+    DEFAULT_FUEL_STABILISATION_MINUTES,
     DOMAIN,
 )
 
@@ -22,6 +26,28 @@ def _entity_selector():
     """Return a selector for Home Assistant sensor entities."""
     return selector.EntitySelector(
         selector.EntitySelectorConfig(domain="sensor")
+    )
+
+
+def _fuel_threshold_selector():
+    """Return a selector for the fuel-level rise needed to detect a fill."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1, max=30, step=0.5,
+            mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="%",
+        )
+    )
+
+
+def _stabilisation_selector():
+    """Return a selector for the time a fuel rise must remain stable."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1, max=30, step=1,
+            mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="min",
+        )
     )
 
 
@@ -64,6 +90,12 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_TANK_CAPACITY: float(
                         user_input.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
                     ),
+                    CONF_FUEL_RISE_THRESHOLD: float(
+                        user_input.get(CONF_FUEL_RISE_THRESHOLD, DEFAULT_FUEL_RISE_THRESHOLD)
+                    ),
+                    CONF_FUEL_STABILISATION_MINUTES: int(
+                        user_input.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES)
+                    ),
                 },
             )
 
@@ -75,6 +107,12 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_TANK_CAPACITY, default=DEFAULT_TANK_CAPACITY
                 ): _tank_capacity_selector(),
+                vol.Required(
+                    CONF_FUEL_RISE_THRESHOLD, default=DEFAULT_FUEL_RISE_THRESHOLD
+                ): _fuel_threshold_selector(),
+                vol.Required(
+                    CONF_FUEL_STABILISATION_MINUTES, default=DEFAULT_FUEL_STABILISATION_MINUTES
+                ): _stabilisation_selector(),
             }
         )
 
@@ -109,6 +147,12 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_TANK_CAPACITY] = float(
                 user_input.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
             )
+            user_input[CONF_FUEL_RISE_THRESHOLD] = float(
+                user_input.get(CONF_FUEL_RISE_THRESHOLD, DEFAULT_FUEL_RISE_THRESHOLD)
+            )
+            user_input[CONF_FUEL_STABILISATION_MINUTES] = int(
+                user_input.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES)
+            )
             return self.async_create_entry(title="", data=user_input)
 
         current_odometer = self.config_entry.options.get(
@@ -123,6 +167,14 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             CONF_TANK_CAPACITY,
             self.config_entry.data.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY),
         )
+        current_threshold = self.config_entry.options.get(
+            CONF_FUEL_RISE_THRESHOLD,
+            self.config_entry.data.get(CONF_FUEL_RISE_THRESHOLD, DEFAULT_FUEL_RISE_THRESHOLD),
+        )
+        current_stabilisation = self.config_entry.options.get(
+            CONF_FUEL_STABILISATION_MINUTES,
+            self.config_entry.data.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES),
+        )
 
         schema = vol.Schema(
             {
@@ -135,6 +187,12 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_TANK_CAPACITY, default=float(current_capacity)
                 ): _tank_capacity_selector(),
+                vol.Required(
+                    CONF_FUEL_RISE_THRESHOLD, default=float(current_threshold)
+                ): _fuel_threshold_selector(),
+                vol.Required(
+                    CONF_FUEL_STABILISATION_MINUTES, default=int(current_stabilisation)
+                ): _stabilisation_selector(),
             }
         )
 

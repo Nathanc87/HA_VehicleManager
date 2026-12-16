@@ -98,6 +98,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             "item": call.data["item"].strip(),
             "cost": float(call.data.get("cost", 0)),
             "notes": call.data.get("notes", ""),
+            "rotation_pattern": find_record(data["maintenance_schedules"], schedule_id, "Maintenance schedule").get("rotation_pattern", "") if schedule_id else "",
         }
         data["maintenance_entries"].append(item)
         data["maintenance_entries"].sort(key=lambda row: (row["date"], row["odometer"]))
@@ -119,6 +120,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         schedule["item"] = name
         schedule["interval_km"] = call.data.get("interval_km")
         schedule["interval_days"] = call.data.get("interval_days")
+        schedule["rotation_pattern"] = call.data.get("rotation_pattern", "")
         await save(entry.entry_id, data)
         _LOGGER.info("Saved maintenance schedule for %s: %s", entry.title, name)
 
@@ -135,6 +137,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             "cost": float(call.data.get("cost", 0)),
             "notes": call.data.get("notes", ""),
             "schedule_id": schedule_id,
+            "rotation_pattern": call.data.get("rotation_pattern", row.get("rotation_pattern", "")),
         })
         data["maintenance_entries"].sort(key=lambda item: (item["date"], item["odometer"]))
         await save(entry.entry_id, data)
@@ -146,6 +149,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             "item": call.data["item"].strip(),
             "interval_km": call.data.get("interval_km"),
             "interval_days": call.data.get("interval_days"),
+            "rotation_pattern": call.data.get("rotation_pattern", ""),
         })
         await save(entry.entry_id, data)
 
@@ -242,6 +246,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         **common, vol.Required("schedule_id"): str, vol.Required("item"): vol.All(str, vol.Length(min=1)),
         vol.Optional("interval_km"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
         vol.Optional("interval_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+        vol.Optional("rotation_pattern", default=""): str,
     }))
     hass.services.async_register(DOMAIN, "delete_maintenance", delete_maintenance, schema=vol.Schema({
         **common, vol.Required("record_id"): str,

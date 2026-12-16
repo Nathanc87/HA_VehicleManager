@@ -33,6 +33,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         data.setdefault("fuel_entries", [])
         data.setdefault("maintenance_entries", [])
         data.setdefault("maintenance_schedules", [])
+        data.setdefault("trips", [])
+        data.setdefault("active_trip", None)
         return entry, data
 
     async def save(entry_id: str, data: dict) -> None:

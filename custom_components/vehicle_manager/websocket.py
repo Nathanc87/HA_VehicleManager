@@ -23,7 +23,9 @@ def websocket_get_data(
     vehicles = []
     for entry in hass.config_entries.async_entries(DOMAIN):
         stored = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
-        source_entity = entry.data.get(CONF_ODOMETER_ENTITY)
+        source_entity = entry.options.get(
+            CONF_ODOMETER_ENTITY, entry.data.get(CONF_ODOMETER_ENTITY)
+        )
         source_state = hass.states.get(source_entity) if source_entity else None
         odometer = None
         if source_state and source_state.state not in ("unknown", "unavailable"):

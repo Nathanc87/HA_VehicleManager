@@ -94,15 +94,11 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         """Return the options flow."""
-        return VehicleManagerOptionsFlow(config_entry)
+        return VehicleManagerOptionsFlow()
 
 
 class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
     """Handle options for a vehicle."""
-
-    def __init__(self, config_entry):
-        """Store the config entry being configured."""
-        self.config_entry = config_entry
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         """Manage vehicle options."""

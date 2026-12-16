@@ -176,14 +176,18 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             self.config_entry.data.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES),
         )
 
+        fuel_entity_selector = (
+            vol.Optional(CONF_FUEL_LEVEL_ENTITY, default=current_fuel_sensor)
+            if current_fuel_sensor
+            else vol.Optional(CONF_FUEL_LEVEL_ENTITY)
+        )
+
         schema = vol.Schema(
             {
                 vol.Required(
                     CONF_ODOMETER_ENTITY, default=current_odometer
                 ): _entity_selector(),
-                vol.Optional(
-                    CONF_FUEL_LEVEL_ENTITY, default=current_fuel_sensor or ""
-                ): _entity_selector(),
+                fuel_entity_selector: _entity_selector(),
                 vol.Required(
                     CONF_TANK_CAPACITY, default=float(current_capacity)
                 ): _tank_capacity_selector(),

@@ -17,7 +17,8 @@
           "engine_entity_type": "Engine signal type",
           "engine_rpm_threshold": "Engine-running RPM threshold",
           "trip_end_delay": "Trip end delay (seconds)",
-          "max_fuel_sample_gap": "Maximum fuel sample gap (seconds)"
+          "max_fuel_sample_gap": "Maximum fuel sample gap (seconds)",
+          "min_trip_distance": "Minimum distance to record a trip (km)"
         }
       }
     },

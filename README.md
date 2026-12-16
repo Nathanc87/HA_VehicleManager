@@ -61,7 +61,7 @@ Create recurring schedules by kilometres, days, or both. Link completed maintena
 
 ## Logo and branding
 
-The repository and sidebar panel use the included Vehicle Manager SVG logo. Home Assistant's built-in integration/device branding and the HACS marketplace icon are supplied through the official Home Assistant brands catalogue; those require a separate upstream brands contribution and approval. The repository logo alone does not automatically populate those catalogue entries.
+The repository and sidebar panel use the included Vehicle Manager logo. The integration ships its own `custom_components/vehicle_manager/brand/icon.png`, which Home Assistant 2026.3 and newer uses on the integration and device pages. The Marketplace can use the same image from a published integration release. Older Home Assistant versions may not display local custom-integration branding.
 
 ## Development
 

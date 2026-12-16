@@ -150,5 +150,9 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
     if data.get("active_trip"):
         runtime["last_fuel_at"] = None
         runtime["last_fuel_rate"] = _number(hass, entry.options.get(CONF_FUEL_RATE_ENTITY, entry.data.get(CONF_FUEL_RATE_ENTITY)))
+        if _is_running(hass, entry) is False:
+            runtime["engine_off_at"] = dt_util.now()
+            delay = int(entry.options.get(CONF_TRIP_END_DELAY, entry.data.get(CONF_TRIP_END_DELAY, 300)))
+            runtime["cancel_end"] = async_call_later(hass, delay, lambda _now: hass.async_create_task(finish_trip()))
     elif _is_running(hass, entry) is True:
         await start_trip()

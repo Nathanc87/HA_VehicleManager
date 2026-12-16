@@ -111,7 +111,7 @@ class VehicleManagerPanel extends HTMLElement {
       </style>
       <div class="page">
         <header>
-          <div class="brand"><svg class="app-icon" viewBox="0 0 48 48" role="img" aria-label="Vehicle Manager"><path d="M8 27.5 11.5 16a5 5 0 0 1 4.8-3.5h15.4a5 5 0 0 1 4.8 3.5L40 27.5v10a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5V35H15v2.5a2.5 2.5 0 0 1-2.5 2.5h-2A2.5 2.5 0 0 1 8 37.5z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="M12 25h24M16 17h16M14 30h.1M34 30h.1" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m23 18-4 7h5l-1 6 7-9h-5l2-4z" fill="currentColor"/></svg><div><h1>Vehicle Manager</h1><div class="muted">Fuel, maintenance and running costs</div></div></div>
+          <div class="brand"><svg class="app-icon" viewBox="0 0 48 48" role="img" aria-label="Vehicle Manager"><path d="M8 27.5 11.5 16a5 5 0 0 1 4.8-3.5h15.4a5 5 0 0 1 4.8 3.5L40 27.5v10a2.5 2.5 0 0 1-2.5 2.5h-2a2.5 2.5 0 0 1-2.5-2.5V35H15v2.5a2.5 2.5 0 0 1-2.5 2.5h-2A2.5 2.5 0 0 1 8 37.5z" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="M12 25h24M16 17h16M14 30h.1M34 30h.1" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="m23 18-4 7h5l-1 6 7-9h-5l2-4z" fill="currentColor"/></svg><div><h1>Vehicle Manager</h1><div class="muted">Fuel economy and maintenance</div></div></div>
           <div style="min-width:220px;max-width:320px;flex:1">
             <label>Vehicle
               <select id="vehicle">
@@ -157,14 +157,13 @@ class VehicleManagerPanel extends HTMLElement {
       </nav>`;
     if (this._tab === "fuel") return tabs + this._fuel(v);
     if (this._tab === "maintenance") return tabs + this._maintenance(v);
-    const fuelSpend = v.fuel_entries.reduce((sum, row) => sum + Number(row.cost || 0), 0);
     const economy = this._economy(v.fuel_entries);
     const schedules = v.maintenance_schedules || [];
     return tabs + `
       <div class="grid">
         <div class="card"><div class="metric-label">Odometer</div><div class="metric">${v.odometer == null ? "Unavailable" : Math.round(v.odometer).toLocaleString("en-AU") + " km"}</div><div class="status">${esc(v.odometer_entity || "No source selected")}</div></div>
         <div class="card"><div class="metric-label">Average fuel economy</div><div class="metric">${economy == null ? "—" : economy.toFixed(1) + " L/100 km"}</div><div class="status">Full-to-full calculation</div></div>
-        <div class="card"><div class="metric-label">Recorded fuel spend</div><div class="metric">${this._money(fuelSpend)}</div><div class="status">${v.fuel_entries.length} fill-ups</div></div>
+        <div class="card"><div class="metric-label">Recorded fuel fills</div><div class="metric">${v.fuel_entries.length}</div><div class="status">Manual and detected entries</div></div>
         <div class="card"><div class="metric-label">Maintenance schedules</div><div class="metric">${schedules.length}</div><div class="status">${v.maintenance_entries.length} completed records</div></div>
       </div>
       <div class="columns">
@@ -190,9 +189,6 @@ class VehicleManagerPanel extends HTMLElement {
 
   _fuel(v) {
     const editing = v.fuel_entries.find(r => r.id === this._editingFuelId);
-    const priceCpl = editing
-      ? (editing.price_cpl ?? (Number(editing.litres) > 0 ? Number(editing.cost || 0) / Number(editing.litres) * 100 : ""))
-      : "";
     return `
       <div class="columns">
         <section class="section">
@@ -201,17 +197,15 @@ class VehicleManagerPanel extends HTMLElement {
             <label>Date<input name="date" type="date" value="${esc(editing?.date || today())}" required></label>
             <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${esc(editing?.odometer ?? (v.odometer ?? ""))}" required></label>
             <label>Litres<input name="litres" type="number" min="0.01" step="0.01" value="${esc(editing?.litres ?? "")}" required></label>
-            <label>Fuel price (c/L)<input name="price_cpl" type="number" min="0.01" step="0.1" placeholder="e.g. 245.7" value="${esc(priceCpl)}" required></label>
             <label class="wide">Fuel station<input name="station" type="text" placeholder="Optional" value="${esc(editing?.station || "")}"></label>
             <label class="check wide"><input name="full_tank" type="checkbox" ${editing ? (editing.full_tank ? "checked" : "") : "checked"}> Filled tank completely</label>
             <div class="form-actions"><button type="submit">${editing ? "Update fuel entry" : "Save fuel entry"}</button>${editing ? '<button type="button" class="secondary" id="cancel-fuel-edit">Cancel</button>' : ""}</div>
           </form>
-          <p class="muted">Total fill cost is calculated automatically from litres × fuel price.</p>
         </section>
         <section class="section"><h2>Fuel summary</h2>
           <div class="grid" style="grid-template-columns:1fr 1fr">
             <div><div class="metric-label">Average economy</div><div class="metric">${this._economy(v.fuel_entries) == null ? "—" : this._economy(v.fuel_entries).toFixed(1) + " L/100 km"}</div></div>
-            <div><div class="metric-label">Total spend</div><div class="metric">${this._money(v.fuel_entries.reduce((s,r)=>s+Number(r.cost||0),0))}</div></div>
+            <div><div class="metric-label">Recorded fills</div><div class="metric">${v.fuel_entries.length}</div></div>
           </div>
           <p class="muted">For accurate full-to-full economy, record every fill and only tick the full-tank box when the tank is genuinely full. Partial fills are included between full-tank readings.</p>
         </section>
@@ -258,9 +252,8 @@ class VehicleManagerPanel extends HTMLElement {
     const rows = [...v.fuel_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"") || b.odometer-a.odometer);
     const shown = limit ? rows.slice(0,limit) : rows;
     if (!shown.length) return '<div class="empty">No fuel entries recorded yet.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Price</th><th>Total cost</th><th>Station</th><th>Full tank</th><th>Actions</th></tr></thead><tbody>${shown.map(r=>{
-      const cpl = r.price_cpl ?? (Number(r.litres) > 0 ? Number(r.cost || 0) / Number(r.litres) * 100 : null);
-      return `<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${cpl == null ? "—" : Number(cpl).toFixed(1)+" c/L"}</td><td>${this._money(r.cost)}</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td><td><button type="button" class="secondary" data-edit-fuel="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-fuel="${esc(r.id)}">Delete</button></td></tr>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Station</th><th>Full tank</th><th>Actions</th></tr></thead><tbody>${shown.map(r=>{
+      return `<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td><td><button type="button" class="secondary" data-edit-fuel="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-fuel="${esc(r.id)}">Delete</button></td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 
@@ -295,7 +288,7 @@ class VehicleManagerPanel extends HTMLElement {
     const payload = {
       vehicle_id: this._vehicleId, date: data.date,
       odometer: Number(data.odometer), litres: Number(data.litres),
-      price_cpl: Number(data.price_cpl), station: data.station || "",
+      station: data.station || "",
       full_tank: form.elements.full_tank.checked,
     };
     const editing = this._editingFuelId;

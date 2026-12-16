@@ -9,6 +9,7 @@ CONF_FUEL_LEVEL_ENTITY = "fuel_level_entity"
 CONF_TANK_CAPACITY = "tank_capacity"
 CONF_FUEL_RISE_THRESHOLD = "fuel_rise_threshold"
 CONF_FUEL_STABILISATION_MINUTES = "fuel_stabilisation_minutes"
+CONF_MAINTENANCE_CALENDAR = "maintenance_calendar"
 
 DEFAULT_TANK_CAPACITY = 83.0
 DEFAULT_SCAN_INTERVAL = 60

@@ -3,15 +3,30 @@
     "step": {
       "user": {
         "title": "Add a vehicle",
-        "description": "Connect Vehicle Manager to an existing Home Assistant odometer sensor.",
+        "description": "Connect Vehicle Manager to the vehicle's Home Assistant sensors.",
         "data": {
           "vehicle_name": "Vehicle name",
-          "odometer_entity": "Odometer sensor"
+          "odometer_entity": "Odometer sensor",
+          "fuel_level_entity": "Fuel-level sensor (percentage)",
+          "tank_capacity": "Fuel tank capacity (litres)"
         }
       }
     },
     "abort": {
       "already_configured": "This vehicle and odometer combination is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Vehicle sensor settings",
+        "description": "Select the Home Assistant entities used for odometer and fuel level. The fuel-level sensor should report a percentage.",
+        "data": {
+          "odometer_entity": "Odometer sensor",
+          "fuel_level_entity": "Fuel-level sensor (percentage)",
+          "tank_capacity": "Fuel tank capacity (litres)"
+        }
+      }
     }
   }
 }

@@ -12,6 +12,7 @@ from .const import (
     CONF_FUEL_LEVEL_ENTITY,
     CONF_FUEL_RISE_THRESHOLD,
     CONF_FUEL_STABILISATION_MINUTES,
+    CONF_MAINTENANCE_CALENDAR,
     CONF_ODOMETER_ENTITY,
     CONF_TANK_CAPACITY,
     CONF_VEHICLE_NAME,
@@ -26,6 +27,13 @@ def _entity_selector():
     """Return a selector for Home Assistant sensor entities."""
     return selector.EntitySelector(
         selector.EntitySelectorConfig(domain="sensor")
+    )
+
+
+def _calendar_selector():
+    """Return a selector for a Home Assistant calendar entity."""
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="calendar")
     )
 
 
@@ -96,6 +104,7 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_FUEL_STABILISATION_MINUTES: int(
                         user_input.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES)
                     ),
+                    CONF_MAINTENANCE_CALENDAR: user_input.get(CONF_MAINTENANCE_CALENDAR) or "",
                 },
             )
 
@@ -113,6 +122,7 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_FUEL_STABILISATION_MINUTES, default=DEFAULT_FUEL_STABILISATION_MINUTES
                 ): _stabilisation_selector(),
+                vol.Optional(CONF_MAINTENANCE_CALENDAR): _calendar_selector(),
             }
         )
 
@@ -153,6 +163,7 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             user_input[CONF_FUEL_STABILISATION_MINUTES] = int(
                 user_input.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES)
             )
+            user_input[CONF_MAINTENANCE_CALENDAR] = user_input.get(CONF_MAINTENANCE_CALENDAR) or ""
             return self.async_create_entry(title="", data=user_input)
 
         current_odometer = self.config_entry.options.get(
@@ -175,6 +186,10 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             CONF_FUEL_STABILISATION_MINUTES,
             self.config_entry.data.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES),
         )
+        current_calendar = self.config_entry.options.get(
+            CONF_MAINTENANCE_CALENDAR,
+            self.config_entry.data.get(CONF_MAINTENANCE_CALENDAR, ""),
+        )
 
         fuel_entity_selector = (
             vol.Optional(CONF_FUEL_LEVEL_ENTITY, default=current_fuel_sensor)
@@ -188,6 +203,9 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
                     CONF_ODOMETER_ENTITY, default=current_odometer
                 ): _entity_selector(),
                 fuel_entity_selector: _entity_selector(),
+                vol.Optional(
+                    CONF_MAINTENANCE_CALENDAR, default=current_calendar or None
+                ): _calendar_selector(),
                 vol.Required(
                     CONF_TANK_CAPACITY, default=float(current_capacity)
                 ): _tank_capacity_selector(),

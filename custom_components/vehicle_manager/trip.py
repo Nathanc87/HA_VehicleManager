@@ -12,6 +12,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_ENGINE_ENTITY, CONF_ENGINE_ENTITY_TYPE, CONF_ENGINE_RPM_THRESHOLD,
     CONF_FUEL_RATE_ENTITY, CONF_MAX_FUEL_SAMPLE_GAP, CONF_TRIP_END_DELAY,
+    CONF_MIN_TRIP_DISTANCE, DEFAULT_MIN_TRIP_DISTANCE,
     DOMAIN,
 )
 from .storage import get_store
@@ -48,6 +49,7 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
     """Listen for engine, odometer and fuel-rate changes for this vehicle."""
     data = hass.data[DOMAIN][entry.entry_id]
     data.setdefault("trips", [])
+    data.setdefault("idle_sessions", [])
     data.setdefault("active_trip", None)
     entity_ids = {
         entry.options.get(CONF_ENGINE_ENTITY, entry.data.get(CONF_ENGINE_ENTITY, "")),
@@ -80,7 +82,15 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
         litres = float(trip.get("fuel_used_litres", 0))
         trip["economy_l_per_100km"] = round(litres / distance * 100, 2) if distance and distance > 0 else None
         trip["average_speed_kmh"] = round(distance / (elapsed / 3600), 1) if distance and elapsed > 0 else None
-        data["trips"].append(trip)
+        minimum_distance = float(entry.options.get(CONF_MIN_TRIP_DISTANCE, entry.data.get(CONF_MIN_TRIP_DISTANCE, DEFAULT_MIN_TRIP_DISTANCE)))
+        if distance is not None and distance >= minimum_distance:
+            data["trips"].append(trip)
+        else:
+            data["idle_sessions"].append({
+                "id": trip["id"], "started_at": trip["started_at"],
+                "ended_at": trip["ended_at"], "duration_minutes": trip["duration_minutes"],
+                "fuel_used_litres": trip["fuel_used_litres"], "distance_km": distance or 0,
+            })
         data["active_trip"] = None
         runtime["last_fuel_at"] = None
         runtime["last_fuel_rate"] = None

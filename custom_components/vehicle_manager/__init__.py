@@ -96,4 +96,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         hass.data[DOMAIN].pop(f"{entry.entry_id}_coordinator", None)
         hass.data[DOMAIN].pop(f"{entry.entry_id}_fuel_detection", None)
+        hass.data[DOMAIN].pop(f"{entry.entry_id}_trip_runtime", None)
     return unloaded

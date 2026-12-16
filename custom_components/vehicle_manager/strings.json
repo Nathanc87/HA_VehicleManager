@@ -17,12 +17,6 @@
           "engine_entity_type": "Engine signal type",
           "engine_rpm_threshold": "Engine-running RPM threshold",
           "trip_end_delay": "Trip end delay (seconds)",
-          "max_fuel_sample_gap": "Maximum fuel sample gap (seconds)",
-          "fuel_rate_entity": "Fuel-rate sensor (L/hour)",
-          "engine_entity": "Engine-running or RPM sensor",
-          "engine_entity_type": "Engine signal type",
-          "engine_rpm_threshold": "Engine-running RPM threshold",
-          "trip_end_delay": "Trip end delay (seconds)",
           "max_fuel_sample_gap": "Maximum fuel sample gap (seconds)"
         }
       }
@@ -34,15 +28,21 @@
   "options": {
     "step": {
       "init": {
-        "title": "Vehicle sensor and fuel detection settings",
-        "description": "Select the Home Assistant entities used for odometer and fuel level. A detected fuel-level rise must remain above the threshold for the stabilisation period. Select a Local Calendar entity for maintenance reminders, or leave it blank to disable calendar integration.",
+        "title": "Vehicle sensor, fuel detection and trip computer settings",
+        "description": "Configure odometer and fuel level, plus the optional fuel-rate and engine-running inputs used for automatic trip capture. Fuel rate must be in litres per hour. RPM mode starts a trip when engine speed reaches the configured threshold.",
         "data": {
           "odometer_entity": "Odometer sensor",
           "fuel_level_entity": "Fuel-level sensor (percentage)",
           "tank_capacity": "Fuel tank capacity (litres)",
           "fuel_rise_threshold": "Fuel rise threshold (%)",
           "fuel_stabilisation_minutes": "Fuel rise stabilisation (minutes)",
-          "maintenance_calendar": "Maintenance calendar (optional)"
+          "maintenance_calendar": "Maintenance calendar (optional)",
+          "fuel_rate_entity": "Fuel-rate sensor (L/hour)",
+          "engine_entity": "Engine-running or RPM sensor",
+          "engine_entity_type": "Engine signal type",
+          "engine_rpm_threshold": "Engine-running RPM threshold",
+          "trip_end_delay": "Trip end delay (seconds)",
+          "max_fuel_sample_gap": "Maximum fuel sample gap (seconds)"
         }
       }
     }

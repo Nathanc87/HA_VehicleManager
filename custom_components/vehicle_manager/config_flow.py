@@ -8,7 +8,34 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import CONF_ODOMETER_ENTITY, CONF_VEHICLE_NAME, DOMAIN
+from .const import (
+    CONF_FUEL_LEVEL_ENTITY,
+    CONF_ODOMETER_ENTITY,
+    CONF_TANK_CAPACITY,
+    CONF_VEHICLE_NAME,
+    DEFAULT_TANK_CAPACITY,
+    DOMAIN,
+)
+
+
+def _entity_selector():
+    """Return a selector for Home Assistant sensor entities."""
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor")
+    )
+
+
+def _tank_capacity_selector():
+    """Return a selector for the fuel tank capacity in litres."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=1,
+            max=500,
+            step=0.1,
+            mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="L",
+        )
+    )
 
 
 class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -23,6 +50,7 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             name = user_input[CONF_VEHICLE_NAME].strip()
             odometer_entity = user_input[CONF_ODOMETER_ENTITY]
+            fuel_level_entity = user_input.get(CONF_FUEL_LEVEL_ENTITY)
 
             await self.async_set_unique_id(f"{name.lower()}_{odometer_entity}")
             self._abort_if_unique_id_configured()
@@ -32,15 +60,21 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data={
                     CONF_VEHICLE_NAME: name,
                     CONF_ODOMETER_ENTITY: odometer_entity,
+                    CONF_FUEL_LEVEL_ENTITY: fuel_level_entity or "",
+                    CONF_TANK_CAPACITY: float(
+                        user_input.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
+                    ),
                 },
             )
 
         schema = vol.Schema(
             {
                 vol.Required(CONF_VEHICLE_NAME): str,
-                vol.Required(CONF_ODOMETER_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
+                vol.Required(CONF_ODOMETER_ENTITY): _entity_selector(),
+                vol.Optional(CONF_FUEL_LEVEL_ENTITY): _entity_selector(),
+                vol.Required(
+                    CONF_TANK_CAPACITY, default=DEFAULT_TANK_CAPACITY
+                ): _tank_capacity_selector(),
             }
         )
 
@@ -49,7 +83,10 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=schema,
             errors=errors,
             description_placeholders={
-                "note": "Select the Home Assistant sensor that provides the vehicle odometer in kilometres."
+                "note": (
+                    "Select the odometer sensor in kilometres and, if available, "
+                    "the fuel-level sensor reported as a percentage."
+                )
             },
         )
 
@@ -57,18 +94,61 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         """Return the options flow."""
-        return VehicleManagerOptionsFlow()
+        return VehicleManagerOptionsFlow(config_entry)
 
 
 class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
     """Handle options for a vehicle."""
 
+    def __init__(self, config_entry):
+        """Store the config entry being configured."""
+        self.config_entry = config_entry
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
         """Manage vehicle options."""
         if user_input is not None:
+            user_input[CONF_FUEL_LEVEL_ENTITY] = (
+                user_input.get(CONF_FUEL_LEVEL_ENTITY) or ""
+            )
+            user_input[CONF_TANK_CAPACITY] = float(
+                user_input.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
+            )
             return self.async_create_entry(title="", data=user_input)
+
+        current_odometer = self.config_entry.options.get(
+            CONF_ODOMETER_ENTITY,
+            self.config_entry.data.get(CONF_ODOMETER_ENTITY),
+        )
+        current_fuel_sensor = self.config_entry.options.get(
+            CONF_FUEL_LEVEL_ENTITY,
+            self.config_entry.data.get(CONF_FUEL_LEVEL_ENTITY, ""),
+        )
+        current_capacity = self.config_entry.options.get(
+            CONF_TANK_CAPACITY,
+            self.config_entry.data.get(CONF_TANK_CAPACITY, DEFAULT_TANK_CAPACITY),
+        )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_ODOMETER_ENTITY, default=current_odometer
+                ): _entity_selector(),
+                vol.Optional(
+                    CONF_FUEL_LEVEL_ENTITY, default=current_fuel_sensor or ""
+                ): _entity_selector(),
+                vol.Required(
+                    CONF_TANK_CAPACITY, default=float(current_capacity)
+                ): _tank_capacity_selector(),
+            }
+        )
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema({})
+            data_schema=schema,
+            description_placeholders={
+                "note": (
+                    "Change the odometer or fuel-level sensor used by this vehicle. "
+                    "Fuel level should be reported as a percentage."
+                )
+            },
         )

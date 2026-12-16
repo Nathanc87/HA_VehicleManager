@@ -180,6 +180,9 @@ class VehicleManagerPanel extends HTMLElement {
   _trips(v) {
     const trips = [...(v.trips || [])].sort((a,b) => (b.started_at || "").localeCompare(a.started_at || ""));
     const towing = trips.filter(t => t.towing);
+    const idleSessions = v.idle_sessions || [];
+    const idleFuel = idleSessions.reduce((sum, row) => sum + Number(row.fuel_used_litres || 0), 0);
+    const idleMinutes = idleSessions.reduce((sum, row) => sum + Number(row.duration_minutes || 0), 0);
     const average = rows => {
       const valid = rows.filter(t => Number(t.distance_km) > 0 && Number(t.fuel_used_litres) >= 0);
       const km = valid.reduce((s,t) => s + Number(t.distance_km), 0);
@@ -193,11 +196,13 @@ class VehicleManagerPanel extends HTMLElement {
         <div class="card"><div class="metric-label">Recorded trips</div><div class="metric">${trips.length}</div><div class="status">Automatically captured</div></div>
         <div class="card"><div class="metric-label">Average economy · towing</div><div class="metric">${average(towing)}</div><div class="status">${towing.length} towing trips</div></div>
         <div class="card"><div class="metric-label">Average economy · not towing</div><div class="metric">${average(trips.filter(t => !t.towing))}</div><div class="status">Non-towing trips</div></div>
+        <div class="card"><div class="metric-label">Idle / short-run fuel</div><div class="metric">${idleFuel.toFixed(2)} L</div><div class="status">${idleSessions.length} sessions · ${(idleMinutes / 60).toFixed(1)} hours</div></div>
       </div>
       <section class="section">
         <h2>Trip computer settings</h2>
         <p class="muted">Configure the fuel-rate sensor and engine-running signal in Settings → Devices & services → Vehicle Manager → Configure. Fuel use is integrated from timestamped sensor updates. Samples separated by more than the configured maximum gap are not counted.</p>
-        <div class="status">Fuel rate: ${esc(v.trip_settings?.fuel_rate_entity || "Not configured")} · Engine signal: ${esc(v.trip_settings?.engine_entity || "Not configured")} · Trip end delay: ${Number(v.trip_settings?.trip_end_delay || 300)} seconds</div>
+        <div class="status">Fuel rate: ${esc(v.trip_settings?.fuel_rate_entity || "Not configured")} · Engine signal: ${esc(v.trip_settings?.engine_entity || "Not configured")} · Trip end delay: ${Number(v.trip_settings?.trip_end_delay || 300)} seconds · Minimum distance: ${Number(v.trip_settings?.min_trip_distance || 1).toFixed(0)} km</div>
+        <p class="muted">Engine runs shorter than the minimum distance are excluded from trip history and retained separately in the idle / short-run fuel total.</p>
       </section>
       <section class="section" style="margin-top:16px"><h2>Trip history</h2>
         ${!trips.length ? '<div class="empty">No trips recorded yet. Configure the engine-running and fuel-rate entities to begin automatic capture.</div>' : `

@@ -4,7 +4,7 @@ A native Home Assistant custom integration for vehicle maintenance, fuel trackin
 
 ## Current status
 
-**Early development — v0.4.0**
+**Early development — v0.5.0**
 
 The integration currently provides:
 - Multiple vehicle entries linked to existing Home Assistant odometer sensors.
@@ -78,7 +78,7 @@ See the action descriptions in **Developer Tools → Actions** for fields and se
 
 ## Current limitations
 
-- Fuel records cannot yet be edited or deleted. Maintenance records and schedules can be edited.
+- Fuel records cannot yet be edited or deleted. Maintenance records and schedules can be edited or deleted.
 - Maintenance due-state calculations and reminders are still being developed.
 - Fuel economy uses full-to-full records; it does not estimate consumption from partial tank records alone.
 - Currency is currently displayed as AUD.
@@ -87,7 +87,7 @@ See the action descriptions in **Developer Tools → Actions** for fields and se
 ## Planned modules
 
 1. More detailed maintenance due calculations and reminders.
-2. Edit/delete controls for fuel and maintenance records.
+2. Edit/delete controls for fuel records.
 3. Service history and expense reporting.
 4. Tyre management and rotations.
 5. Registration, insurance and warranty reminders.

@@ -88,7 +88,71 @@ async def async_setup_entry(
 
         records = hass.data[DOMAIN].get(entry.entry_id, {})
         fuel_entries = records.get("fuel_entries", [])
-        total_fuel_cost = sum(float(row.get("cost", 0)) for row in fuel_entries)
+
+        # Detect a refuel only after the rise remains above the configured
+        # threshold for the full stabilisation period.
+        if fuel_level is not None:
+            detection_key = f"{entry.entry_id}_fuel_detection"
+            detection = hass.data[DOMAIN].setdefault(
+                detection_key,
+                {"baseline": fuel_level, "pending_since": None},
+            )
+            threshold = float(entry.options.get(
+                CONF_FUEL_RISE_THRESHOLD,
+                entry.data.get(CONF_FUEL_RISE_THRESHOLD, DEFAULT_FUEL_RISE_THRESHOLD),
+            ))
+            stabilisation = int(entry.options.get(
+                CONF_FUEL_STABILISATION_MINUTES,
+                entry.data.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES),
+            ))
+            baseline = float(detection.get("baseline", fuel_level))
+            pending_since = detection.get("pending_since")
+            now = dt_util.now()
+
+            if pending_since is None:
+                if fuel_level - baseline >= threshold:
+                    detection.update({
+                        "pending_since": now,
+                        "before": baseline,
+                        "peak": fuel_level,
+                    })
+                elif fuel_level < baseline:
+                    detection["baseline"] = fuel_level
+            elif fuel_level < float(detection["before"]) + threshold:
+                detection.update({
+                    "baseline": min(fuel_level, float(detection["before"])),
+                    "pending_since": None,
+                })
+                detection.pop("before", None)
+                detection.pop("peak", None)
+            else:
+                detection["peak"] = max(float(detection.get("peak", fuel_level)), fuel_level)
+                if (now - pending_since).total_seconds() >= stabilisation * 60 and odometer is not None:
+                    before = float(detection["before"])
+                    after = float(detection["peak"])
+                    litres_added = round(tank_capacity * (after - before) / 100, 1)
+                    if litres_added > 0:
+                        fuel_entries.append({
+                            "id": str(uuid4()),
+                            "date": now.date().isoformat(),
+                            "detected_at": now.isoformat(),
+                            "odometer": odometer,
+                            "litres": litres_added,
+                            "station": "",
+                            "full_tank": after >= 95,
+                            "source": "automatic",
+                            "fuel_level_before": round(before, 1),
+                            "fuel_level_after": round(after, 1),
+                        })
+                        fuel_entries.sort(key=lambda row: (row.get("date", ""), row.get("odometer", 0)))
+                        await get_store(hass, entry.entry_id).async_save(records)
+                        _LOGGER.info(
+                            "Automatically detected %.1f L fuel fill for %s at %.1f km",
+                            litres_added, entry.title, odometer,
+                        )
+                    detection.update({"baseline": after, "pending_since": None})
+                    detection.pop("before", None)
+                    detection.pop("peak", None)
         economy = _calculate_fuel_economy(fuel_entries)
         maintenance = _calculate_maintenance(
             records.get("maintenance_schedules", []),

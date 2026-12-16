@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from .const import DOMAIN, PLATFORMS
 from .services import async_setup_services
 from .storage import default_data, get_store
+from .trip import async_setup_trip_tracking
 from .websocket import async_setup as async_setup_websocket
 
 PANEL_URL = f"/{DOMAIN}_panel"
@@ -54,6 +55,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data.setdefault("fuel_entries", [])
     data.setdefault("maintenance_entries", [])
     data.setdefault("maintenance_schedules", [])
+    data.setdefault("trips", [])
+    data.setdefault("active_trip", None)
     changed = False
     for row in data["fuel_entries"]:
         if not row.get("id"):
@@ -75,6 +78,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if changed:
         await get_store(hass, entry.entry_id).async_save(data)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await async_setup_trip_tracking(hass, entry)
     await _async_register_panel(hass)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True

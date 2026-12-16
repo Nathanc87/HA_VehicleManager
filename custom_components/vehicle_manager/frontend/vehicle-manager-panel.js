@@ -137,6 +137,7 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#fuel-form")?.addEventListener("submit", event => this._submitFuel(event));
     this.shadowRoot.querySelector("#maintenance-form")?.addEventListener("submit", event => this._submitMaintenance(event));
     this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
+    this.shadowRoot.querySelectorAll("[data-trip-update]").forEach(control => control.addEventListener("change", () => this._updateTrip(control.dataset.tripUpdate)));
     this.shadowRoot.querySelectorAll("[data-edit-fuel]").forEach(button => button.addEventListener("click", () => this._editFuel(button.dataset.editFuel)));
     this.shadowRoot.querySelectorAll("[data-delete-fuel]").forEach(button => button.addEventListener("click", () => this._deleteFuel(button.dataset.deleteFuel)));
     this.shadowRoot.querySelectorAll("[data-edit-maintenance]").forEach(button => button.addEventListener("click", () => this._editMaintenance(button.dataset.editMaintenance)));
@@ -154,9 +155,11 @@ class VehicleManagerPanel extends HTMLElement {
         <button data-tab="overview" class="${this._tab === "overview" ? "active" : ""}">Overview</button>
         <button data-tab="fuel" class="${this._tab === "fuel" ? "active" : ""}">Fuel</button>
         <button data-tab="maintenance" class="${this._tab === "maintenance" ? "active" : ""}">Maintenance</button>
+        <button data-tab="trips" class="${this._tab === "trips" ? "active" : ""}">Trip computer</button>
       </nav>`;
     if (this._tab === "fuel") return tabs + this._fuel(v);
     if (this._tab === "maintenance") return tabs + this._maintenance(v);
+    if (this._tab === "trips") return tabs + this._trips(v);
     const economy = this._economy(v.fuel_entries);
     const schedules = v.maintenance_schedules || [];
     return tabs + `
@@ -170,6 +173,54 @@ class VehicleManagerPanel extends HTMLElement {
         <section class="section"><h2>Maintenance schedule</h2>${this._scheduleTable(v)}</section>
         <section class="section"><h2>Recent fuel fills</h2>${this._fuelTable(v, 5)}</section>
       </div>`;
+  }
+
+
+  _trips(v) {
+    const trips = [...(v.trips || [])].sort((a,b) => (b.started_at || "").localeCompare(a.started_at || ""));
+    const towing = trips.filter(t => t.towing);
+    const average = rows => {
+      const valid = rows.filter(t => Number(t.distance_km) > 0 && Number(t.fuel_used_litres) >= 0);
+      const km = valid.reduce((s,t) => s + Number(t.distance_km), 0);
+      const litres = valid.reduce((s,t) => s + Number(t.fuel_used_litres || 0), 0);
+      return km > 0 ? (litres / km * 100).toFixed(1) + " L/100 km" : "—";
+    };
+    const active = v.active_trip;
+    return `
+      <div class="grid">
+        <div class="card"><div class="metric-label">Trip status</div><div class="metric">${active ? "In progress" : "Stopped"}</div><div class="status">${active ? this._date(active.started_at?.slice(0,10)) + " · " + Number(active.start_odometer).toLocaleString("en-AU") + " km start" : "Waiting for configured engine signal"}</div></div>
+        <div class="card"><div class="metric-label">Recorded trips</div><div class="metric">${trips.length}</div><div class="status">Automatically captured</div></div>
+        <div class="card"><div class="metric-label">Average economy · towing</div><div class="metric">${average(towing)}</div><div class="status">${towing.length} towing trips</div></div>
+        <div class="card"><div class="metric-label">Average economy · not towing</div><div class="metric">${average(trips.filter(t => !t.towing))}</div><div class="status">Non-towing trips</div></div>
+      </div>
+      <section class="section">
+        <h2>Trip computer settings</h2>
+        <p class="muted">Configure the fuel-rate sensor and engine-running signal in Settings → Devices & services → Vehicle Manager → Configure. Fuel use is integrated from timestamped sensor updates. Samples separated by more than the configured maximum gap are not counted.</p>
+        <div class="status">Fuel rate: ${esc(v.trip_settings?.fuel_rate_entity || "Not configured")} · Engine signal: ${esc(v.trip_settings?.engine_entity || "Not configured")} · Trip end delay: ${Number(v.trip_settings?.trip_end_delay || 300)} seconds</div>
+      </section>
+      <section class="section" style="margin-top:16px"><h2>Trip history</h2>
+        ${!trips.length ? '<div class="empty">No trips recorded yet. Configure the engine-running and fuel-rate entities to begin automatic capture.</div>' : `
+          <div class="table-wrap"><table><thead><tr><th>Start</th><th>Distance</th><th>Duration</th><th>Fuel</th><th>Economy</th><th>Avg speed</th><th>Towing</th><th>Notes</th><th></th></tr></thead><tbody>
+          ${trips.map(t => `<tr>
+            <td>${esc((t.started_at || "").replace("T"," ").slice(0,16))}</td>
+            <td>${t.distance_km == null ? "In progress" : Number(t.distance_km).toFixed(1) + " km"}</td>
+            <td>${t.duration_minutes == null ? "—" : Number(t.duration_minutes).toFixed(0) + " min"}</td>
+            <td>${Number(t.fuel_used_litres || 0).toFixed(2)} L</td>
+            <td>${t.economy_l_per_100km == null ? "—" : Number(t.economy_l_per_100km).toFixed(1) + " L/100 km"}</td>
+            <td>${t.average_speed_kmh == null ? "—" : Number(t.average_speed_kmh).toFixed(1) + " km/h"}</td>
+            <td><label class="check"><input type="checkbox" data-trip-update="${esc(t.id)}" data-field="towing" ${t.towing ? "checked" : ""}> Towing</label></td>
+            <td><input type="text" data-trip-update="${esc(t.id)}" data-field="notes" value="${esc(t.notes || "")}" placeholder="Notes"></td>
+            <td><button type="button" class="secondary" data-trip-update="${esc(t.id)}" data-field="save">Save</button></td>
+          </tr>`).join("")}
+          </tbody></table></div>`}
+      </section>`;
+  }
+
+  async _updateTrip(id) {
+    const controls = [...this.shadowRoot.querySelectorAll(`[data-trip-update="${CSS.escape(id)}"]`)];
+    const towing = controls.find(el => el.dataset.field === "towing")?.checked || false;
+    const notes = controls.find(el => el.dataset.field === "notes")?.value || "";
+    await this._action("update_trip", { vehicle_id: this._vehicleId, trip_id: id, towing, notes }, null);
   }
 
   _economy(entries) {

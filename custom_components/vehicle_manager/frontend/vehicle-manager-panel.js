@@ -69,7 +69,8 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display:block; color:var(--primary-text-color); }
-        .brand { display:flex; align-items:center; gap:12px; }\n        .app-icon { width:42px; height:42px; color:var(--primary-color); flex:none; }
+        .brand { display:flex; align-items:center; gap:12px; }
+        .app-icon { width:42px; height:42px; color:var(--primary-color); flex:none; }
         * { box-sizing:border-box; }
         .page { max-width:1180px; margin:0 auto; padding:24px; }
         header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:22px; }

@@ -38,7 +38,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
         webcomponent_name="vehicle-manager-panel",
         frontend_url_path=DOMAIN,
         sidebar_title="Vehicle Manager",
-        sidebar_icon="mdi:car-wrench",
+        sidebar_icon="mdi:car-cog",
         module_url=f"{PANEL_URL}/vehicle-manager-panel.js",
         embed_iframe=False,
         require_admin=False,

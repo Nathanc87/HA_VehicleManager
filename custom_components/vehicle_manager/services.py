@@ -236,7 +236,6 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         vol.Optional("interval_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
         vol.Optional("schedule_id"): vol.Any(None, str),
         vol.Optional("rotation_pattern", default=""): str,
-        vol.Optional("rotation_pattern", default=""): str,
     }))
     hass.services.async_register(DOMAIN, "update_maintenance", update_maintenance, schema=vol.Schema({
         **common, vol.Required("record_id"): str, vol.Required("item"): vol.All(str, vol.Length(min=1)),

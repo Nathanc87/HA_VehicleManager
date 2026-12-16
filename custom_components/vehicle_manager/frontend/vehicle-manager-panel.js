@@ -19,6 +19,7 @@ class VehicleManagerPanel extends HTMLElement {
     this._loading = false;
     this._error = "";
     this._loaded = false;
+    this._editingFuelId = "";
     this._editingMaintenanceId = "";
     this._editingScheduleId = "";
     this.attachShadow({ mode: "open" });
@@ -136,10 +137,13 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#fuel-form")?.addEventListener("submit", event => this._submitFuel(event));
     this.shadowRoot.querySelector("#maintenance-form")?.addEventListener("submit", event => this._submitMaintenance(event));
     this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
+    this.shadowRoot.querySelectorAll("[data-edit-fuel]").forEach(button => button.addEventListener("click", () => this._editFuel(button.dataset.editFuel)));
+    this.shadowRoot.querySelectorAll("[data-delete-fuel]").forEach(button => button.addEventListener("click", () => this._deleteFuel(button.dataset.deleteFuel)));
     this.shadowRoot.querySelectorAll("[data-edit-maintenance]").forEach(button => button.addEventListener("click", () => this._editMaintenance(button.dataset.editMaintenance)));
     this.shadowRoot.querySelectorAll("[data-edit-schedule]").forEach(button => button.addEventListener("click", () => this._editSchedule(button.dataset.editSchedule)));
     this.shadowRoot.querySelectorAll("[data-delete-maintenance]").forEach(button => button.addEventListener("click", () => this._deleteMaintenance(button.dataset.deleteMaintenance)));
     this.shadowRoot.querySelectorAll("[data-delete-schedule]").forEach(button => button.addEventListener("click", () => this._deleteSchedule(button.dataset.deleteSchedule)));
+    this.shadowRoot.querySelector("#cancel-fuel-edit")?.addEventListener("click", () => { this._editingFuelId = ""; this._render(); });
     this.shadowRoot.querySelector("#cancel-maintenance-edit")?.addEventListener("click", () => { this._editingMaintenanceId = ""; this._render(); });
     this.shadowRoot.querySelector("#cancel-schedule-edit")?.addEventListener("click", () => { this._editingScheduleId = ""; this._render(); });
   }
@@ -185,19 +189,24 @@ class VehicleManagerPanel extends HTMLElement {
   }
 
   _fuel(v) {
+    const editing = v.fuel_entries.find(r => r.id === this._editingFuelId);
+    const priceCpl = editing
+      ? (editing.price_cpl ?? (Number(editing.litres) > 0 ? Number(editing.cost || 0) / Number(editing.litres) * 100 : ""))
+      : "";
     return `
       <div class="columns">
         <section class="section">
-          <h2>Record fuel fill</h2>
+          <h2>${editing ? "Edit fuel entry" : "Record fuel fill"}</h2>
           <form id="fuel-form">
-            <label>Date<input name="date" type="date" value="${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.date || today()) : today())}" required></label>
-            <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${esc(this._editingMaintenanceId ? (v.maintenance_entries.find(r => r.id === this._editingMaintenanceId)?.odometer ?? "") : (v.odometer ?? ""))}" required></label>
-            <label>Litres<input name="litres" type="number" min="0.01" step="0.01" required></label>
-            <label>Total paid (AUD)<input name="cost" type="number" min="0" step="0.01" required></label>
-            <label class="wide">Fuel station<input name="station" type="text" placeholder="Optional"></label>
-            <label class="check wide"><input name="full_tank" type="checkbox" checked> Filled tank completely</label>
-            <div class="form-actions"><button type="submit">Save fuel entry</button></div>
+            <label>Date<input name="date" type="date" value="${esc(editing?.date || today())}" required></label>
+            <label>Odometer (km)<input name="odometer" type="number" min="0" step="0.1" value="${esc(editing?.odometer ?? (v.odometer ?? ""))}" required></label>
+            <label>Litres<input name="litres" type="number" min="0.01" step="0.01" value="${esc(editing?.litres ?? "")}" required></label>
+            <label>Fuel price (c/L)<input name="price_cpl" type="number" min="0.01" step="0.1" placeholder="e.g. 245.7" value="${esc(priceCpl)}" required></label>
+            <label class="wide">Fuel station<input name="station" type="text" placeholder="Optional" value="${esc(editing?.station || "")}"></label>
+            <label class="check wide"><input name="full_tank" type="checkbox" ${editing ? (editing.full_tank ? "checked" : "") : "checked"}> Filled tank completely</label>
+            <div class="form-actions"><button type="submit">${editing ? "Update fuel entry" : "Save fuel entry"}</button>${editing ? '<button type="button" class="secondary" id="cancel-fuel-edit">Cancel</button>' : ""}</div>
           </form>
+          <p class="muted">Total fill cost is calculated automatically from litres × fuel price.</p>
         </section>
         <section class="section"><h2>Fuel summary</h2>
           <div class="grid" style="grid-template-columns:1fr 1fr">
@@ -249,7 +258,10 @@ class VehicleManagerPanel extends HTMLElement {
     const rows = [...v.fuel_entries].sort((a,b)=>(b.date||"").localeCompare(a.date||"") || b.odometer-a.odometer);
     const shown = limit ? rows.slice(0,limit) : rows;
     if (!shown.length) return '<div class="empty">No fuel entries recorded yet.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Cost</th><th>Station</th><th>Full tank</th></tr></thead><tbody>${shown.map(r=>`<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${this._money(r.cost)}</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Odometer</th><th>Litres</th><th>Price</th><th>Total cost</th><th>Station</th><th>Full tank</th><th>Actions</th></tr></thead><tbody>${shown.map(r=>{
+      const cpl = r.price_cpl ?? (Number(r.litres) > 0 ? Number(r.cost || 0) / Number(r.litres) * 100 : null);
+      return `<tr><td>${this._date(r.date)}</td><td>${Number(r.odometer).toLocaleString("en-AU")} km</td><td>${Number(r.litres).toFixed(2)} L</td><td>${cpl == null ? "—" : Number(cpl).toFixed(1)+" c/L"}</td><td>${this._money(r.cost)}</td><td>${esc(r.station || "—")}</td><td>${r.full_tank ? "Yes" : "No"}</td><td><button type="button" class="secondary" data-edit-fuel="${esc(r.id)}">Edit</button> <button type="button" class="secondary" data-delete-fuel="${esc(r.id)}">Delete</button></td></tr>`;
+    }).join("")}</tbody></table></div>`;
   }
 
   _scheduleTable(v) {
@@ -283,10 +295,28 @@ class VehicleManagerPanel extends HTMLElement {
     const payload = {
       vehicle_id: this._vehicleId, date: data.date,
       odometer: Number(data.odometer), litres: Number(data.litres),
-      cost: Number(data.cost), station: data.station || "",
+      price_cpl: Number(data.price_cpl), station: data.station || "",
       full_tank: form.elements.full_tank.checked,
     };
-    await this._action("add_fuel", payload, form);
+    const editing = this._editingFuelId;
+    if (editing) {
+      payload.record_id = editing;
+      this._editingFuelId = "";
+    }
+    await this._action(editing ? "update_fuel" : "add_fuel", payload, form);
+  }
+
+  _editFuel(id) {
+    this._editingFuelId = id;
+    this._tab = "fuel";
+    this._render();
+    this.shadowRoot.querySelector("#fuel-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async _deleteFuel(id) {
+    const record = this._vehicle?.fuel_entries.find(row => row.id === id);
+    if (!record || !window.confirm(`Delete this fuel entry (${Number(record.litres).toFixed(2)} L on ${this._date(record.date)})? This cannot be undone.`)) return;
+    await this._action("delete_fuel", { vehicle_id: this._vehicleId, record_id: id }, null);
   }
 
   async _submitMaintenance(event) {

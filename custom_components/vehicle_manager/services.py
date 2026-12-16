@@ -49,17 +49,52 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def add_fuel(call: ServiceCall) -> None:
         entry, data = await get_vehicle(call)
+        litres = float(call.data["litres"])
+        price_cpl = call.data.get("price_cpl")
+        if price_cpl is None and "cost" not in call.data:
+            raise HomeAssistantError("Enter a fuel price in cents per litre.")
+        cost = litres * float(price_cpl) / 100 if price_cpl is not None else float(call.data["cost"])
         item = {
             "id": str(uuid4()),
             "date": call.data.get("date", dt_util.now().date().isoformat()),
             "odometer": float(call.data["odometer"]),
-            "litres": float(call.data["litres"]),
-            "cost": float(call.data["cost"]),
+            "litres": litres,
+            "cost": round(cost, 2),
+            "price_cpl": float(price_cpl) if price_cpl is not None else None,
             "station": call.data.get("station", ""),
             "full_tank": bool(call.data.get("full_tank", True)),
         }
         data["fuel_entries"].append(item)
         data["fuel_entries"].sort(key=lambda row: (row["date"], row["odometer"]))
+        await save(entry.entry_id, data)
+
+    async def update_fuel(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        row = find_record(data["fuel_entries"], call.data["record_id"], "Fuel entry")
+        litres = float(call.data["litres"])
+        price_cpl = call.data.get("price_cpl")
+        if price_cpl is None and "cost" not in call.data:
+            raise HomeAssistantError("Enter a fuel price in cents per litre.")
+        cost = litres * float(price_cpl) / 100 if price_cpl is not None else float(call.data["cost"])
+        row.update({
+            "date": call.data["date"],
+            "odometer": float(call.data["odometer"]),
+            "litres": litres,
+            "cost": round(cost, 2),
+            "price_cpl": float(price_cpl) if price_cpl is not None else None,
+            "station": call.data.get("station", ""),
+            "full_tank": bool(call.data.get("full_tank", True)),
+        })
+        data["fuel_entries"].sort(key=lambda item: (item["date"], item["odometer"]))
+        await save(entry.entry_id, data)
+
+    async def delete_fuel(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        record_id = call.data["record_id"]
+        before = len(data["fuel_entries"])
+        data["fuel_entries"] = [row for row in data["fuel_entries"] if row.get("id") != record_id]
+        if len(data["fuel_entries"]) == before:
+            raise HomeAssistantError("Fuel entry not found.")
         await save(entry.entry_id, data)
 
     async def add_maintenance(call: ServiceCall) -> None:
@@ -157,9 +192,23 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "add_fuel", add_fuel, schema=vol.Schema({
         **common, vol.Required("odometer"): vol.Coerce(float),
         vol.Required("litres"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
-        vol.Required("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("price_cpl"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
         vol.Optional("date"): DATE_SCHEMA, vol.Optional("station", default=""): str,
         vol.Optional("full_tank", default=True): bool,
+    }))
+    hass.services.async_register(DOMAIN, "update_fuel", update_fuel, schema=vol.Schema({
+        **common, vol.Required("record_id"): str,
+        vol.Required("date"): DATE_SCHEMA,
+        vol.Required("odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Required("litres"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
+        vol.Optional("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("price_cpl"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
+        vol.Optional("station", default=""): str,
+        vol.Optional("full_tank", default=True): bool,
+    }))
+    hass.services.async_register(DOMAIN, "delete_fuel", delete_fuel, schema=vol.Schema({
+        **common, vol.Required("record_id"): str,
     }))
     hass.services.async_register(DOMAIN, "add_maintenance", add_maintenance, schema=vol.Schema({
         **common, vol.Required("item"): vol.All(str, vol.Length(min=1)),

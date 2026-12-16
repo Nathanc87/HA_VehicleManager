@@ -200,3 +200,34 @@ update_maintenance_schedule:
           min: 1
           mode: box
           unit_of_measurement: days
+
+delete_maintenance:
+  name: Delete maintenance record
+  description: Delete a completed maintenance record. Linked schedule due calculations will use the previous completion.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    record_id:
+      name: Record ID
+      required: true
+      selector:
+        text:
+delete_maintenance_schedule:
+  name: Delete maintenance schedule
+  description: Delete a schedule while retaining completed maintenance history.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    schedule_id:
+      name: Schedule ID
+      required: true
+      selector:
+        text:

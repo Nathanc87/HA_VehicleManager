@@ -242,7 +242,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         vol.Required("date"): DATE_SCHEMA, vol.Required("odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Optional("cost", default=0): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Optional("notes", default=""): str, vol.Optional("schedule_id"): vol.Any(None, str),
-        vol.Optional("rotation_pattern", default=""): str,
+        vol.Optional("rotation_pattern"): str,
     }))
     hass.services.async_register(DOMAIN, "update_maintenance_schedule", update_schedule, schema=vol.Schema({
         **common, vol.Required("schedule_id"): str, vol.Required("item"): vol.All(str, vol.Length(min=1)),

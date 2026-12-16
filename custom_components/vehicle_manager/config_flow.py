@@ -134,7 +134,7 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
                     CONF_ODOMETER_ENTITY, default=current_odometer
                 ): _entity_selector(),
                 vol.Optional(
-                    CONF_FUEL_LEVEL_ENTITY, default=current_fuel_sensor or ""
+                    CONF_FUEL_LEVEL_ENTITY
                 ): _entity_selector(),
                 vol.Required(
                     CONF_TANK_CAPACITY, default=float(current_capacity)

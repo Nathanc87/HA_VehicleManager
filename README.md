@@ -1,97 +1,67 @@
 # Vehicle Manager
 
-A native Home Assistant custom integration for vehicle maintenance, fuel tracking and running costs.
+<p align="center">
+  <img src="icon.svg" alt="Vehicle Manager logo" width="180">
+</p>
 
-## Current status
+A native Home Assistant custom integration for vehicle fuel tracking, fuel economy and maintenance management.
 
-**Early development — v0.6.1**
+## Current status — v0.7.0
 
-The integration currently provides:
-- Multiple vehicle entries linked to existing Home Assistant odometer sensors.
-- A dedicated **Vehicle Manager** sidebar panel.
-- Overview of odometer, full-to-full fuel economy, recorded fuel fills and maintenance records.
-- Forms for recording fuel fills and completed maintenance.
-- Editing of existing completed maintenance records and recurring schedules.
-- Explicit links between completed maintenance records and recurring schedules, with automatic migration of existing name-matched records.
-- Forms for configuring maintenance intervals by kilometres, days, or both.
-- Tables showing fuel history, maintenance history and configured schedules.
-- Persistent local storage for fuel fills, maintenance history and schedules.
-- Home Assistant sensors for odometer, fuel economy, next maintenance item and distance to next service.
+- Multiple vehicles linked to existing Home Assistant odometer and fuel-level sensors.
+- Dedicated **Vehicle Manager** sidebar panel.
+- Automatic fuel-fill detection from sustained fuel-level increases.
+- Manual fuel entries remain available; automatic and manual entries can both be edited and deleted.
+- Fuel-fill records include date, odometer, estimated litres and (for detected fills) before/after fuel percentages.
+- Full-to-full fuel economy calculation, including intervening partial fills.
+- Maintenance schedules by distance, time, or both.
+- Editable and deletable maintenance history and schedules.
+- Local persistent storage; no cloud service or external database.
 
 ## Installation
 
-1. Update the integration files in `custom_components/vehicle_manager` (or update through HACS if installed as a custom repository).
-2. Restart Home Assistant.
-3. Open **Vehicle Manager** from the Home Assistant sidebar.
-4. Add a vehicle through **Settings → Devices & services → Add integration → Vehicle Manager** if one is not already configured.
+1. Add this repository to HACS as a custom integration repository, or copy `custom_components/vehicle_manager` into your Home Assistant configuration.
+2. Install/update the integration.
+3. Restart Home Assistant.
+4. Open **Vehicle Manager** from the sidebar.
+5. Add a vehicle through **Settings → Devices & services → Add integration → Vehicle Manager**.
 
-The panel is registered when at least one Vehicle Manager vehicle is configured. A full Home Assistant restart is required after updating the integration files.
+## Fuel tracking
 
-## Vehicle Manager panel
+Configure the vehicle's odometer sensor, fuel-level sensor (percentage) and tank capacity in **Settings → Devices & services → Vehicle Manager → Configure**.
 
-The panel has three sections:
+Automatic fill detection uses two adjustable settings:
 
-- **Overview:** odometer, calculated fuel economy, total recorded fuel spend, recent fills and maintenance schedules.
-- **Fuel:** manually record the date, odometer, litres, optional station and whether the tank was filled completely. Automatic refuelling detection using configured fuel-level and odometer sensors is planned. View the full fuel history.
-- **Maintenance:** record completed work, date, odometer, cost and notes; configure recurring distance and/or time intervals; view service history.
+- **Fuel rise threshold:** default 5 percentage points.
+- **Stabilisation period:** default 5 minutes.
 
-The panel communicates with the integration through its Home Assistant WebSocket API. Data remains in Home Assistant's local storage.
+A fuel-level rise must remain above the threshold for the entire stabilisation period before Vehicle Manager records a fill. The litres added are estimated from the percentage change and configured tank capacity. For an 83 L tank, a 5 percentage-point rise represents approximately 4.2 L.
 
-## Fuel economy
+Detected entries are marked **Automatic** and retain the before/after percentages. The odometer reading is captured when the fill is confirmed. The entry can be edited or deleted from the Fuel tab. Manual entry remains available for fills that occur while Home Assistant is offline, when the fuel sensor is unavailable, or when the estimate needs correction.
 
-Fuel economy is calculated from consecutive full-tank records. All litres recorded after the previous full fill and up to the next full fill are included. The calculation is:
+Detection is deliberately conservative to reduce false fills from gauge movement, vehicle angle and fuel-level noise. Tune the threshold and stabilisation period to suit the vehicle's sensor behaviour.
+
+Fuel economy is calculated between consecutive full-tank records. All litres recorded after the previous full fill and up to the next full fill are included:
 
 `(litres added between full fills ÷ distance travelled) × 100`
 
-Record every fill, and mark only genuinely full fills as full. The result remains unavailable until two full-tank records with increasing odometer readings exist.
+Mark only genuinely full fills as full. Partial fills are accumulated until the next full-tank record.
 
-## Maintenance schedules
+## Maintenance
 
-Set an interval in kilometres, days, or both. Link each completed maintenance record to its recurring schedule using the schedule selector. The linked record's date and odometer establish the next due point. Existing records with matching item names are linked automatically during upgrade.
+Create recurring schedules by kilometres, days, or both. Link completed maintenance records to a schedule so the latest completion establishes the next due point. Completed records and schedules can be edited or deleted.
 
-Examples:
-- Engine oil and filter: 15,000 km and 365 days.
-- Brake fluid: 730 days.
-- Tyre rotation: 10,000 km.
+## Home Assistant data
 
-The panel displays schedule intervals and the last linked completion. Records and schedules can be edited from the Maintenance section. Deleting records and reminder controls are still planned.
+- Vehicle Manager reads the configured Home Assistant sensors; it does not connect directly to OBD hardware.
+- Odometer values are normalised to kilometres.
+- Fuel entries, maintenance records and schedules are stored locally using Home Assistant's `Store` helper.
+- The integration exposes native sensors for odometer, average fuel economy, next maintenance item and distance to next service.
+- Fuel prices and total fuel spend are not tracked.
 
-## Data entry actions
+## Logo and branding
 
-The integration retains Home Assistant actions for automations and scripts. Fuel entries require only the date, odometer and litres; fuel prices and fuel costs are not tracked:
-
-- `vehicle_manager.add_fuel`
-- `vehicle_manager.add_maintenance`
-- `vehicle_manager.set_maintenance_schedule`
-- `vehicle_manager.update_maintenance`
-- `vehicle_manager.update_maintenance_schedule`
-
-See the action descriptions in **Developer Tools → Actions** for fields and selectors.
-
-## Data and architecture
-
-- Existing Home Assistant entities are used as data sources.
-- Calculated values are exposed as native Home Assistant sensors.
-- Home Assistant Recorder retains sensor history.
-- Structured fuel and maintenance records are stored locally using Home Assistant's `Store` helper.
-- No external database or cloud service is required.
-
-## Current limitations
-
-- Automatic refuelling detection is not yet implemented; fuel fills can be entered manually.
-- Maintenance due-state calculations and reminders are still being developed.
-- Fuel economy uses full-to-full records; it does not estimate consumption from partial tank records alone.
-
-- The configured odometer source must provide a reliable distance reading. Vehicle Manager does not query OBD hardware directly; it reads the selected Home Assistant sensor.
-
-## Planned modules
-
-1. More detailed maintenance due calculations and reminders.
-2. Edit/delete controls for fuel records.
-3. Service history and expense reporting.
-4. Tyre management and rotations.
-5. Registration, insurance and warranty reminders.
-6. Optional OBD/diagnostic history.
+The repository and sidebar panel use the included Vehicle Manager SVG logo. Home Assistant's built-in integration/device branding and the HACS marketplace icon are supplied through the official Home Assistant brands catalogue; those require a separate upstream brands contribution and approval. The repository logo alone does not automatically populate those catalogue entries.
 
 ## Development
 

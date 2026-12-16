@@ -56,6 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data.setdefault("maintenance_entries", [])
     data.setdefault("maintenance_schedules", [])
     data.setdefault("trips", [])
+    data.setdefault("idle_sessions", [])
     data.setdefault("active_trip", None)
     changed = False
     for row in data["fuel_entries"]:

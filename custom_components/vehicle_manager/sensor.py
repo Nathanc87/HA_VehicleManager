@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 import logging
+from uuid import uuid4
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -13,14 +14,21 @@ from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
+
+from .storage import get_store
 
 from .const import (
     CONF_FUEL_LEVEL_ENTITY,
+    CONF_FUEL_RISE_THRESHOLD,
+    CONF_FUEL_STABILISATION_MINUTES,
     CONF_ODOMETER_ENTITY,
     CONF_TANK_CAPACITY,
     CONF_VEHICLE_NAME,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TANK_CAPACITY,
+    DEFAULT_FUEL_RISE_THRESHOLD,
+    DEFAULT_FUEL_STABILISATION_MINUTES,
     DOMAIN,
 )
 
@@ -94,7 +102,6 @@ async def async_setup_entry(
             "fuel_to_fill_litres": fuel_to_fill,
             "tank_capacity_litres": tank_capacity,
             "fuel_economy": economy,
-            "fuel_cost": round(total_fuel_cost, 2),
             "fuel_entries": len(fuel_entries),
             "maintenance": maintenance,
         }
@@ -112,7 +119,6 @@ async def async_setup_entry(
     async_add_entities([
         VehicleOdometerSensor(coordinator, entry),
         FuelEconomySensor(coordinator, entry),
-        FuelCostSensor(coordinator, entry),
         NextMaintenanceSensor(coordinator, entry),
         MaintenanceDueDistanceSensor(coordinator, entry),
     ])
@@ -237,22 +243,6 @@ class FuelEconomySensor(VehicleBaseSensor):
     @property
     def extra_state_attributes(self):
         return {"fuel_entries": self.coordinator.data["fuel_entries"]}
-
-
-class FuelCostSensor(VehicleBaseSensor):
-    """Expose total recorded fuel spend."""
-
-    _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_native_unit_of_measurement = "AUD"
-    _attr_state_class = SensorStateClass.TOTAL
-    _attr_icon = "mdi:cash"
-
-    def __init__(self, coordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator, entry, "fuel_cost", "Total fuel cost")
-
-    @property
-    def native_value(self):
-        return self.coordinator.data["fuel_cost"]
 
 
 class NextMaintenanceSensor(VehicleBaseSensor):

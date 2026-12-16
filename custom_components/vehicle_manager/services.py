@@ -50,17 +50,11 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     async def add_fuel(call: ServiceCall) -> None:
         entry, data = await get_vehicle(call)
         litres = float(call.data["litres"])
-        price_cpl = call.data.get("price_cpl")
-        if price_cpl is None and "cost" not in call.data:
-            raise HomeAssistantError("Enter a fuel price in cents per litre.")
-        cost = litres * float(price_cpl) / 100 if price_cpl is not None else float(call.data["cost"])
         item = {
             "id": str(uuid4()),
             "date": call.data.get("date", dt_util.now().date().isoformat()),
             "odometer": float(call.data["odometer"]),
             "litres": litres,
-            "cost": round(cost, 2),
-            "price_cpl": float(price_cpl) if price_cpl is not None else None,
             "station": call.data.get("station", ""),
             "full_tank": bool(call.data.get("full_tank", True)),
         }
@@ -72,16 +66,10 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         entry, data = await get_vehicle(call)
         row = find_record(data["fuel_entries"], call.data["record_id"], "Fuel entry")
         litres = float(call.data["litres"])
-        price_cpl = call.data.get("price_cpl")
-        if price_cpl is None and "cost" not in call.data:
-            raise HomeAssistantError("Enter a fuel price in cents per litre.")
-        cost = litres * float(price_cpl) / 100 if price_cpl is not None else float(call.data["cost"])
         row.update({
             "date": call.data["date"],
             "odometer": float(call.data["odometer"]),
             "litres": litres,
-            "cost": round(cost, 2),
-            "price_cpl": float(price_cpl) if price_cpl is not None else None,
             "station": call.data.get("station", ""),
             "full_tank": bool(call.data.get("full_tank", True)),
         })
@@ -192,8 +180,6 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "add_fuel", add_fuel, schema=vol.Schema({
         **common, vol.Required("odometer"): vol.Coerce(float),
         vol.Required("litres"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
-        vol.Optional("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
-        vol.Optional("price_cpl"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
         vol.Optional("date"): DATE_SCHEMA, vol.Optional("station", default=""): str,
         vol.Optional("full_tank", default=True): bool,
     }))
@@ -202,8 +188,6 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         vol.Required("date"): DATE_SCHEMA,
         vol.Required("odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Required("litres"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
-        vol.Optional("cost"): vol.All(vol.Coerce(float), vol.Range(min=0)),
-        vol.Optional("price_cpl"): vol.All(vol.Coerce(float), vol.Range(min=0.01)),
         vol.Optional("station", default=""): str,
         vol.Optional("full_tank", default=True): bool,
     }))

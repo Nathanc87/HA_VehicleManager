@@ -4,7 +4,7 @@ A native Home Assistant custom integration for vehicle maintenance, fuel trackin
 
 ## Current status
 
-**Early development — v0.5.0**
+**Early development — v0.6.0**
 
 The integration currently provides:
 - Multiple vehicle entries linked to existing Home Assistant odometer sensors.

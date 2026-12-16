@@ -10,6 +10,12 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_FUEL_LEVEL_ENTITY,
+    CONF_FUEL_RATE_ENTITY,
+    CONF_ENGINE_ENTITY,
+    CONF_ENGINE_ENTITY_TYPE,
+    CONF_ENGINE_RPM_THRESHOLD,
+    CONF_TRIP_END_DELAY,
+    CONF_MAX_FUEL_SAMPLE_GAP,
     CONF_FUEL_RISE_THRESHOLD,
     CONF_FUEL_STABILISATION_MINUTES,
     CONF_MAINTENANCE_CALENDAR,
@@ -19,6 +25,9 @@ from .const import (
     DEFAULT_TANK_CAPACITY,
     DEFAULT_FUEL_RISE_THRESHOLD,
     DEFAULT_FUEL_STABILISATION_MINUTES,
+    DEFAULT_ENGINE_RPM_THRESHOLD,
+    DEFAULT_TRIP_END_DELAY,
+    DEFAULT_MAX_FUEL_SAMPLE_GAP,
     DOMAIN,
 )
 
@@ -28,6 +37,18 @@ def _entity_selector():
     return selector.EntitySelector(
         selector.EntitySelectorConfig(domain="sensor")
     )
+
+
+def _engine_selector():
+    """Select a binary running signal or an RPM sensor."""
+    return selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"]))
+
+
+def _seconds_selector(minimum, maximum):
+    return selector.NumberSelector(selector.NumberSelectorConfig(
+        min=minimum, max=maximum, step=1,
+        mode=selector.NumberSelectorMode.BOX, unit_of_measurement="s"
+    ))
 
 
 def _calendar_selector():
@@ -105,6 +126,12 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         user_input.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES)
                     ),
                     CONF_MAINTENANCE_CALENDAR: user_input.get(CONF_MAINTENANCE_CALENDAR) or "",
+                    CONF_FUEL_RATE_ENTITY: user_input.get(CONF_FUEL_RATE_ENTITY) or "",
+                    CONF_ENGINE_ENTITY: user_input.get(CONF_ENGINE_ENTITY) or "",
+                    CONF_ENGINE_ENTITY_TYPE: user_input.get(CONF_ENGINE_ENTITY_TYPE, "binary_sensor"),
+                    CONF_ENGINE_RPM_THRESHOLD: int(user_input.get(CONF_ENGINE_RPM_THRESHOLD, DEFAULT_ENGINE_RPM_THRESHOLD)),
+                    CONF_TRIP_END_DELAY: int(user_input.get(CONF_TRIP_END_DELAY, DEFAULT_TRIP_END_DELAY)),
+                    CONF_MAX_FUEL_SAMPLE_GAP: int(user_input.get(CONF_MAX_FUEL_SAMPLE_GAP, DEFAULT_MAX_FUEL_SAMPLE_GAP)),
                 },
             )
 
@@ -123,6 +150,19 @@ class VehicleManagerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_FUEL_STABILISATION_MINUTES, default=DEFAULT_FUEL_STABILISATION_MINUTES
                 ): _stabilisation_selector(),
                 vol.Optional(CONF_MAINTENANCE_CALENDAR): _calendar_selector(),
+                vol.Optional(CONF_FUEL_RATE_ENTITY): _entity_selector(),
+                vol.Optional(CONF_ENGINE_ENTITY): _engine_selector(),
+                vol.Required(CONF_ENGINE_ENTITY_TYPE, default="binary_sensor"): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=[
+                        selector.SelectOptionDict(value="binary_sensor", label="Binary sensor (on/off)"),
+                        selector.SelectOptionDict(value="rpm", label="RPM sensor"),
+                    ], mode=selector.SelectSelectorMode.DROPDOWN)
+                ),
+                vol.Required(CONF_ENGINE_RPM_THRESHOLD, default=DEFAULT_ENGINE_RPM_THRESHOLD): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=100, max=2000, step=50, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="RPM")
+                ),
+                vol.Required(CONF_TRIP_END_DELAY, default=DEFAULT_TRIP_END_DELAY): _seconds_selector(30, 1800),
+                vol.Required(CONF_MAX_FUEL_SAMPLE_GAP, default=DEFAULT_MAX_FUEL_SAMPLE_GAP): _seconds_selector(10, 600),
             }
         )
 
@@ -164,6 +204,11 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
                 user_input.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES)
             )
             user_input[CONF_MAINTENANCE_CALENDAR] = user_input.get(CONF_MAINTENANCE_CALENDAR) or ""
+            user_input[CONF_FUEL_RATE_ENTITY] = user_input.get(CONF_FUEL_RATE_ENTITY) or ""
+            user_input[CONF_ENGINE_ENTITY] = user_input.get(CONF_ENGINE_ENTITY) or ""
+            user_input[CONF_ENGINE_RPM_THRESHOLD] = int(user_input.get(CONF_ENGINE_RPM_THRESHOLD, DEFAULT_ENGINE_RPM_THRESHOLD))
+            user_input[CONF_TRIP_END_DELAY] = int(user_input.get(CONF_TRIP_END_DELAY, DEFAULT_TRIP_END_DELAY))
+            user_input[CONF_MAX_FUEL_SAMPLE_GAP] = int(user_input.get(CONF_MAX_FUEL_SAMPLE_GAP, DEFAULT_MAX_FUEL_SAMPLE_GAP))
             return self.async_create_entry(title="", data=user_input)
 
         current_odometer = self.config_entry.options.get(
@@ -186,6 +231,13 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
             CONF_FUEL_STABILISATION_MINUTES,
             self.config_entry.data.get(CONF_FUEL_STABILISATION_MINUTES, DEFAULT_FUEL_STABILISATION_MINUTES),
         )
+
+        current_fuel_rate = self.config_entry.options.get(CONF_FUEL_RATE_ENTITY, self.config_entry.data.get(CONF_FUEL_RATE_ENTITY, ""))
+        current_engine = self.config_entry.options.get(CONF_ENGINE_ENTITY, self.config_entry.data.get(CONF_ENGINE_ENTITY, ""))
+        current_engine_type = self.config_entry.options.get(CONF_ENGINE_ENTITY_TYPE, self.config_entry.data.get(CONF_ENGINE_ENTITY_TYPE, "binary_sensor"))
+        current_rpm_threshold = self.config_entry.options.get(CONF_ENGINE_RPM_THRESHOLD, self.config_entry.data.get(CONF_ENGINE_RPM_THRESHOLD, DEFAULT_ENGINE_RPM_THRESHOLD))
+        current_trip_delay = self.config_entry.options.get(CONF_TRIP_END_DELAY, self.config_entry.data.get(CONF_TRIP_END_DELAY, DEFAULT_TRIP_END_DELAY))
+        current_sample_gap = self.config_entry.options.get(CONF_MAX_FUEL_SAMPLE_GAP, self.config_entry.data.get(CONF_MAX_FUEL_SAMPLE_GAP, DEFAULT_MAX_FUEL_SAMPLE_GAP))
         current_calendar = self.config_entry.options.get(
             CONF_MAINTENANCE_CALENDAR,
             self.config_entry.data.get(CONF_MAINTENANCE_CALENDAR, ""),
@@ -215,6 +267,19 @@ class VehicleManagerOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_FUEL_STABILISATION_MINUTES, default=int(current_stabilisation)
                 ): _stabilisation_selector(),
+                vol.Optional(CONF_FUEL_RATE_ENTITY, default=current_fuel_rate or None): _entity_selector(),
+                vol.Optional(CONF_ENGINE_ENTITY, default=current_engine or None): _engine_selector(),
+                vol.Required(CONF_ENGINE_ENTITY_TYPE, default=current_engine_type): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=[
+                        selector.SelectOptionDict(value="binary_sensor", label="Binary sensor (on/off)"),
+                        selector.SelectOptionDict(value="rpm", label="RPM sensor"),
+                    ], mode=selector.SelectSelectorMode.DROPDOWN)
+                ),
+                vol.Required(CONF_ENGINE_RPM_THRESHOLD, default=int(current_rpm_threshold)): selector.NumberSelector(
+                    selector.NumberSelectorConfig(min=100, max=2000, step=50, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="RPM")
+                ),
+                vol.Required(CONF_TRIP_END_DELAY, default=int(current_trip_delay)): _seconds_selector(30, 1800),
+                vol.Required(CONF_MAX_FUEL_SAMPLE_GAP, default=int(current_sample_gap)): _seconds_selector(10, 600),
             }
         )
 

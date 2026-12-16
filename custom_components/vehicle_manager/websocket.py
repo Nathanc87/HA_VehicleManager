@@ -47,6 +47,15 @@ def websocket_get_data(
             "fuel_entries": stored.get("fuel_entries", []),
             "maintenance_entries": stored.get("maintenance_entries", []),
             "maintenance_schedules": stored.get("maintenance_schedules", []),
+            "trips": stored.get("trips", []),
+            "active_trip": stored.get("active_trip"),
+            "trip_settings": {
+                "fuel_rate_entity": entry.options.get("fuel_rate_entity", entry.data.get("fuel_rate_entity", "")),
+                "engine_entity": entry.options.get("engine_entity", entry.data.get("engine_entity", "")),
+                "engine_entity_type": entry.options.get("engine_entity_type", entry.data.get("engine_entity_type", "binary_sensor")),
+                "trip_end_delay": entry.options.get("trip_end_delay", entry.data.get("trip_end_delay", 300)),
+                "max_fuel_sample_gap": entry.options.get("max_fuel_sample_gap", entry.data.get("max_fuel_sample_gap", 120)),
+            },
         })
 
     connection.send_result(msg["id"], {"vehicles": vehicles})

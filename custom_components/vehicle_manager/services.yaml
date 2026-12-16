@@ -1,3 +1,69 @@
+update_fuel:
+  name: Update fuel entry
+  description: Edit an existing fuel fill. Fuel price is entered in cents per litre and total cost is calculated.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    record_id:
+      name: Record ID
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
+    odometer:
+      name: Odometer
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          unit_of_measurement: km
+    litres:
+      name: Litres
+      required: true
+      selector:
+        number:
+          min: 0.01
+          mode: box
+          unit_of_measurement: L
+    price_cpl:
+      name: Fuel price
+      selector:
+        number:
+          min: 0.01
+          mode: box
+          unit_of_measurement: c/L
+    station:
+      name: Fuel station
+      selector:
+        text:
+    full_tank:
+      name: Filled tank completely
+      selector:
+        boolean:
+delete_fuel:
+  name: Delete fuel entry
+  description: Delete a fuel fill record.
+  fields:
+    vehicle_id:
+      name: Vehicle
+      required: true
+      selector:
+        config_entry:
+          integration: vehicle_manager
+    record_id:
+      name: Record ID
+      required: true
+      selector:
+        text:
 add_fuel:
   name: Add fuel entry
   description: Record a fuel fill-up for a vehicle.
@@ -24,9 +90,17 @@ add_fuel:
           min: 0.01
           mode: box
           unit_of_measurement: L
+    price_cpl:
+      name: Fuel price
+      description: Price per litre in cents. The total cost is calculated from litres multiplied by this value.
+      selector:
+        number:
+          min: 0.01
+          mode: box
+          unit_of_measurement: c/L
     cost:
-      name: Total cost
-      required: true
+      name: Total cost (legacy alternative)
+      description: Optional total amount paid. Used only when fuel price is not supplied.
       selector:
         number:
           min: 0

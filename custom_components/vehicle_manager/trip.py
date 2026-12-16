@@ -152,7 +152,7 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
                     cancel()
                 runtime["engine_off_at"] = dt_util.now()
                 delay = int(entry.options.get(CONF_TRIP_END_DELAY, entry.data.get(CONF_TRIP_END_DELAY, 300)))
-                runtime["cancel_end"] = async_call_later(hass, delay, lambda _now: hass.async_create_task(finish_trip()))
+                runtime["cancel_end"] = async_call_later(hass, delay, lambda _now: hass.add_job(finish_trip))
 
     unsub = async_track_state_change_event(hass, list(entity_ids), state_changed)
     entry.async_on_unload(unsub)
@@ -164,6 +164,6 @@ async def async_setup_trip_tracking(hass: HomeAssistant, entry) -> None:
         if _is_running(hass, entry) is False:
             runtime["engine_off_at"] = dt_util.now()
             delay = int(entry.options.get(CONF_TRIP_END_DELAY, entry.data.get(CONF_TRIP_END_DELAY, 300)))
-            runtime["cancel_end"] = async_call_later(hass, delay, lambda _now: hass.async_create_task(finish_trip()))
+            runtime["cancel_end"] = async_call_later(hass, delay, lambda _now: hass.add_job(finish_trip))
     elif _is_running(hass, entry) is True:
         await start_trip()

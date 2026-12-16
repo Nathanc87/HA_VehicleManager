@@ -33,7 +33,7 @@ def _entity_selector():
 def _calendar_selector():
     """Return a selector for a Home Assistant calendar entity."""
     return selector.EntitySelector(
-        selector.EntitySelectorConfig(domain="calendar")
+        selector.EntitySelectorConfig(domain="calendar", integration="local_calendar")
     )
 
 

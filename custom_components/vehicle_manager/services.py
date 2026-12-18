@@ -186,26 +186,37 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def update_trip(call: ServiceCall) -> None:
         entry, data = await get_vehicle(call)
-        trip_id = call.data["trip_id"]
-        trip = next((row for row in data.get("trips", []) if row.get("id") == trip_id), None)
-        active = data.get("active_trip")
-        if trip is None and active and active.get("id") == trip_id:
-            trip = active
-        if trip is None:
-            raise HomeAssistantError("Trip not found.")
-        trip["towing"] = bool(call.data.get("towing", trip.get("towing", False)))
-        trip["notes"] = call.data.get("notes", trip.get("notes", ""))
-        if call.data.get("start_odometer") is not None:
-            trip["start_odometer"] = float(call.data["start_odometer"])
-        if call.data.get("end_odometer") is not None:
-            trip["end_odometer"] = float(call.data["end_odometer"])
-        if trip.get("end_odometer") is not None:
-            trip["distance_km"] = max(0.0, float(trip["end_odometer"]) - float(trip["start_odometer"]))
-        if call.data.get("fuel_used_litres") is not None:
-            trip["fuel_used_litres"] = float(call.data["fuel_used_litres"])
-        distance = trip.get("distance_km")
-        litres = float(trip.get("fuel_used_litres", 0))
-        trip["economy_l_per_100km"] = round(litres / distance * 100, 2) if distance and distance > 0 else None
+        kind = call.data.get("record_type", "trip")
+        rows = data.setdefault("idle_sessions" if kind == "idle" else "trips", [])
+        original = find_record(rows, call.data["trip_id"], "Trip")
+        trip = original.copy()
+        for key in ("towing", "notes", "start_odometer", "end_odometer", "fuel_used_litres", "started_at", "ended_at"):
+            if key in call.data:
+                trip[key] = call.data[key]
+        start = dt_util.parse_datetime(trip["started_at"])
+        finish = dt_util.parse_datetime(trip["ended_at"])
+        if start is None or finish is None or finish < start:
+            raise HomeAssistantError("Invalid trip dates.")
+        if trip.get("start_odometer") is not None and trip.get("end_odometer") is not None:
+            distance = float(trip["end_odometer"]) - float(trip["start_odometer"])
+            if distance < 0:
+                raise HomeAssistantError("End odometer cannot be less than start odometer.")
+            trip["distance_km"] = round(distance, 3)
+        seconds = (finish - start).total_seconds()
+        trip["duration_minutes"] = round(seconds / 60, 1)
+        distance = float(trip.get("distance_km") or 0)
+        litres = float(trip.get("fuel_used_litres") or 0)
+        trip["economy_l_per_100km"] = round(litres / distance * 100, 2) if distance > 0 else None
+        trip["average_speed_kmh"] = round(distance * 3600 / seconds, 1) if distance > 0 and seconds > 0 else None
+        original.update(trip)
+        await save(entry.entry_id, data)
+
+    async def delete_trip(call: ServiceCall) -> None:
+        entry, data = await get_vehicle(call)
+        key = "idle_sessions" if call.data.get("record_type") == "idle" else "trips"
+        rows = data.setdefault(key, [])
+        find_record(rows, call.data["trip_id"], "Trip")
+        data[key] = [row for row in rows if row.get("id") != call.data["trip_id"]]
         await save(entry.entry_id, data)
 
     common = {vol.Required(ATTR_VEHICLE_ID): str}
@@ -261,9 +272,14 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(DOMAIN, "update_trip", update_trip, schema=vol.Schema({
         **common, vol.Required("trip_id"): str,
-        vol.Optional("towing", default=False): bool,
-        vol.Optional("notes", default=""): str,
+        vol.Optional("record_type", default="trip"): vol.In(["trip", "idle"]),
+        vol.Optional("towing"): bool, vol.Optional("notes"): str,
+        vol.Optional("started_at"): str, vol.Optional("ended_at"): str,
         vol.Optional("start_odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Optional("end_odometer"): vol.All(vol.Coerce(float), vol.Range(min=0)),
         vol.Optional("fuel_used_litres"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    }))
+    hass.services.async_register(DOMAIN, "delete_trip", delete_trip, schema=vol.Schema({
+        **common, vol.Required("trip_id"): str,
+        vol.Optional("record_type", default="trip"): vol.In(["trip", "idle"]),
     }))

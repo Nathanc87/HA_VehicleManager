@@ -138,8 +138,8 @@ class VehicleManagerPanel extends HTMLElement {
     this.shadowRoot.querySelector("#fuel-form")?.addEventListener("submit", event => this._submitFuel(event));
     this.shadowRoot.querySelector("#maintenance-form")?.addEventListener("submit", event => this._submitMaintenance(event));
     this.shadowRoot.querySelector("#schedule-form")?.addEventListener("submit", event => this._submitSchedule(event));
-    this.shadowRoot.querySelectorAll('[data-trip-update][data-field="towing"], [data-trip-update][data-field="notes"]').forEach(control => control.addEventListener("change", () => this._updateTrip(control.dataset.tripUpdate)));
-    this.shadowRoot.querySelectorAll('[data-trip-update][data-field="save"]').forEach(button => button.addEventListener("click", () => this._updateTrip(button.dataset.tripUpdate)));
+    this.shadowRoot.querySelectorAll("[data-edit-trip]").forEach(button => button.addEventListener("click", () => this._editTrip(button.dataset.editTrip,button.dataset.kind)));
+    this.shadowRoot.querySelectorAll("[data-delete-trip]").forEach(button => button.addEventListener("click", () => this._deleteTrip(button.dataset.deleteTrip,button.dataset.kind)));
     this.shadowRoot.querySelector("[data-show-rotation]")?.addEventListener("click", () => { this._showRotationGuide = true; this._render(); });
     this.shadowRoot.querySelector("[data-close-rotation]")?.addEventListener("click", () => { this._showRotationGuide = false; this._render(); });
     this.shadowRoot.querySelectorAll("[data-edit-fuel]").forEach(button => button.addEventListener("click", () => this._editFuel(button.dataset.editFuel)));
@@ -217,19 +217,48 @@ class VehicleManagerPanel extends HTMLElement {
             <td>${Number(t.fuel_used_litres || 0).toFixed(2)} L</td>
             <td>${t.economy_l_per_100km == null ? "—" : Number(t.economy_l_per_100km).toFixed(1) + " L/100 km"}</td>
             <td>${t.average_speed_kmh == null ? "—" : Number(t.average_speed_kmh).toFixed(1) + " km/h"}</td>
-            <td><label class="check"><input type="checkbox" data-trip-update="${esc(t.id)}" data-field="towing" ${t.towing ? "checked" : ""}> Towing</label></td>
-            <td><input type="text" data-trip-update="${esc(t.id)}" data-field="notes" value="${esc(t.notes || "")}" placeholder="Notes"></td>
-            <td><button type="button" class="secondary" data-trip-update="${esc(t.id)}" data-field="save">Save</button></td>
+            <td>${t.towing ? "Yes" : "No"}</td>
+            <td>${esc(t.notes || "")}</td>
+            <td><button type="button" class="secondary" data-edit-trip="${esc(t.id)}" data-kind="trip">Edit</button> <button type="button" class="secondary" data-delete-trip="${esc(t.id)}" data-kind="trip">Delete</button></td>
           </tr>`).join("")}
           </tbody></table></div>`}
-      </section>`;
+      </section>
+      <section class="section" style="margin-top:16px"><h2>Idle / short-run sessions</h2>
+      ${!idleSessions.length ? '<div class="empty">No idle sessions.</div>' : `<div class="table-wrap"><table><thead><tr><th>Start</th><th>Distance</th><th>Fuel</th><th>Actions</th></tr></thead><tbody>
+      ${idleSessions.map(t => `<tr><td>${esc((t.started_at || "").replace("T"," ").slice(0,16))}</td><td>${Number(t.distance_km || 0).toFixed(1)} km</td><td>${Number(t.fuel_used_litres || 0).toFixed(2)} L</td><td><button type="button" class="secondary" data-edit-trip="${esc(t.id)}" data-kind="idle">Edit</button> <button type="button" class="secondary" data-delete-trip="${esc(t.id)}" data-kind="idle">Delete</button></td></tr>`).join("")}
+      </tbody></table></div>`}`;
   }
 
-  async _updateTrip(id) {
-    const controls = [...this.shadowRoot.querySelectorAll(`[data-trip-update="${CSS.escape(id)}"]`)];
-    const towing = controls.find(el => el.dataset.field === "towing")?.checked || false;
-    const notes = controls.find(el => el.dataset.field === "notes")?.value || "";
-    await this._action("update_trip", { vehicle_id: this._vehicleId, trip_id: id, towing, notes }, null);
+  async _editTrip(id,kind) {
+    const rows = kind === "idle" ? this._vehicle.idle_sessions : this._vehicle.trips;
+    const t = (rows || []).find(row => row.id === id);
+    if (!t) return;
+    const start = prompt("Start date/time (ISO 8601)",t.started_at || "");
+    if (start === null) return;
+    const end = prompt("End date/time (ISO 8601)",t.ended_at || "");
+    if (end === null) return;
+    const startKm = prompt("Start odometer (km); blank if unknown",t.start_odometer ?? "");
+    if (startKm === null) return;
+    const endKm = prompt("End odometer (km); blank if unknown",t.end_odometer ?? "");
+    if (endKm === null) return;
+    const fuel = prompt("Fuel consumed (L)",t.fuel_used_litres ?? 0);
+    if (fuel === null) return;
+    const notes = prompt("Notes",t.notes || "");
+    if (notes === null) return;
+    const towing = kind === "trip" ? confirm("Was this trip towing? Select OK for yes, Cancel for no.") : false;
+    const payload = {vehicle_id:this._vehicleId,trip_id:id,record_type:kind,started_at:start,ended_at:end,fuel_used_litres:Number(fuel),notes};
+    if (startKm.trim() !== "") payload.start_odometer=Number(startKm);
+    if (endKm.trim() !== "") payload.end_odometer=Number(endKm);
+    if (kind === "trip") payload.towing=towing;
+    if (!Number.isFinite(payload.fuel_used_litres) || payload.fuel_used_litres < 0 || (startKm.trim() !== "" && !Number.isFinite(payload.start_odometer)) || (endKm.trim() !== "" && !Number.isFinite(payload.end_odometer))) {
+      alert("Invalid numeric value."); return;
+    }
+    await this._action("update_trip",payload,null);
+  }
+
+  async _deleteTrip(id,kind) {
+    if (!confirm("Permanently delete this " + (kind === "idle" ? "idle session" : "trip") + "?")) return;
+    await this._action("delete_trip",{vehicle_id:this._vehicleId,trip_id:id,record_type:kind},null);
   }
 
   _economy(entries) {
